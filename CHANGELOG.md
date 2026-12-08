@@ -21,3 +21,8 @@
   for exceptions; the preset names show their sizes value. Empty default sizes = full width.
 - At most 5 new sources are converted per request.
 - `tests/rewriter-test.php`: self-check for the HTML rewrite.
+- Images in article text with a width set by the editor (attribute or style in px) get
+  `sizes="(max-width: Wpx) 100vw, Wpx"`.
+- On save (`onContentAfterSave`, admin and frontend editing): copies of the intro and full image are made
+  at once, without the per-request limit. A problem shows a warning; the save always succeeds.
+- `build.sh` also checks language keys used in PHP.

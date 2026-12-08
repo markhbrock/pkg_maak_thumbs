@@ -9,7 +9,7 @@ plugin=plugins/system/maak_thumbs
 # Every PLG_/PKG_ key used in a manifest must exist in every language file of its extension.
 fail=0
 for ini in "$plugin"/language/*/plg_system_maak_thumbs.ini; do
-    for key in $(grep -ohE 'PLG_SYSTEM_MAAK_THUMBS[A-Z0-9_]*' "$plugin"/maak_thumbs.xml | sort -u); do
+    for key in $(grep -rohE 'PLG_SYSTEM_MAAK_THUMBS[A-Z0-9_]*' "$plugin"/maak_thumbs.xml "$plugin"/src | sort -u); do
         grep -q "^$key=" "$ini" || { echo "missing $key in $ini"; fail=1; }
     done
 done

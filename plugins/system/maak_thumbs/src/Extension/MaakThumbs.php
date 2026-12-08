@@ -12,6 +12,7 @@ namespace MaakIt\Plugin\System\MaakThumbs\Extension;
 
 use Joomla\CMS\Document\HtmlDocument;
 use Joomla\CMS\Event\Content\ContentPrepareEvent;
+use Joomla\CMS\Event\Model\AfterSaveEvent;
 use Joomla\CMS\Event\Model\PrepareFormEvent;
 use Joomla\CMS\Language\Text;
 use Joomla\CMS\Plugin\CMSPlugin;
@@ -43,6 +44,9 @@ final class MaakThumbs extends CMSPlugin implements SubscriberInterface
 
     private ?bool $active = null;
 
+    /** True after the component ran. Content prepared later belongs to modules (e.g. mod_articles). */
+    private bool $dispatched = false;
+
     private ?ImgRewriter $rewriter = null;
 
     public static function getSubscribedEvents(): array
@@ -52,11 +56,14 @@ final class MaakThumbs extends CMSPlugin implements SubscriberInterface
             'onAfterRenderModule'  => 'rewriteModule',
             'onContentPrepare'     => 'markInlineImages',
             'onContentPrepareForm' => 'showPresetSizes',
+            'onContentAfterSave'   => 'makeCopiesOnSave',
         ];
     }
 
     public function rewriteComponent(): void
     {
+        $this->dispatched = true;
+
         if (!$this->active() || !$this->componentEnabled()) {
             return;
         }
@@ -86,19 +93,50 @@ final class MaakThumbs extends CMSPlugin implements SubscriberInterface
     }
 
     /**
-     * "Images in article text" off: mark those images so the component pass skips them.
-     * The mark is removed in that pass, so it never reaches the browser.
+     * Mark the images in article text. "Images in article text" on: their width attribute gives
+     * their sizes. Off: the component pass skips them. The pass removes the mark, so it never
+     * reaches the browser.
      */
     public function markInlineImages(ContentPrepareEvent $event): void
     {
         $item = $event->getItem();
 
-        if ($this->has('output', 'inline') || !str_starts_with($event->getContext(), 'com_content.') || empty($item->text)
+        if ($this->dispatched || !str_starts_with($event->getContext(), 'com_content.') || empty($item->text)
             || !$this->active() || !$this->componentEnabled()) {
             return;
         }
 
-        $item->text = (string) preg_replace('/<img\b/i', '<img ' . ImgRewriter::SKIP, $item->text);
+        $mark       = $this->has('output', 'inline') ? ImgRewriter::INLINE : ImgRewriter::SKIP;
+        $item->text = (string) preg_replace('/<img\b/i', '<img ' . $mark, $item->text);
+    }
+
+    /**
+     * Make the copies of the intro and full image when an article is saved, so visitors never wait.
+     * No per-request limit here. A problem gives a warning; the save itself always succeeds.
+     */
+    public function makeCopiesOnSave(AfterSaveEvent $event): void
+    {
+        if (!(int) $this->params->get('on_save', 1) || !\in_array($event->getContext(), ['com_content.article', 'com_content.form'], true)) {
+            return;
+        }
+
+        $images = json_decode((string) ($event->getItem()->images ?? ''), true);
+
+        if (!\is_array($images)) {
+            return;
+        }
+
+        $thumbs = $this->thumbnailer(PHP_INT_MAX);
+
+        foreach (['image_intro', 'image_fulltext'] as $key) {
+            if (!empty($images[$key])) {
+                $thumbs->copies((string) $images[$key]);
+            }
+        }
+
+        if ($thumbs->errors !== []) {
+            $this->getApplication()->enqueueMessage(Text::sprintf('PLG_SYSTEM_MAAK_THUMBS_SAVE_ERRORS', implode('; ', array_unique($thumbs->errors))), 'warning');
+        }
     }
 
     /**
@@ -281,16 +319,21 @@ final class MaakThumbs extends CMSPlugin implements SubscriberInterface
         return \in_array($value, $set === null ? self::DEFAULTS[$param] : (array) $set, true);
     }
 
+    private function thumbnailer(int $budget): Thumbnailer
+    {
+        return new Thumbnailer(JPATH_ROOT, [
+            'widths'    => (string) $this->params->get('widths', '400,800,1200'),
+            'quality'   => (int) $this->params->get('quality', 85),
+            'min_width' => (int) $this->params->get('min_width', 600),
+            'folder'    => (string) $this->params->get('folder', 'thumbs'),
+            'budget'    => $budget,
+        ]);
+    }
+
     private function rewriter(): ImgRewriter
     {
         return $this->rewriter ??= new ImgRewriter(
-            new Thumbnailer(JPATH_ROOT, [
-                'widths'    => (string) $this->params->get('widths', '400,800,1200'),
-                'quality'   => (int) $this->params->get('quality', 85),
-                'min_width' => (int) $this->params->get('min_width', 600),
-                'folder'    => (string) $this->params->get('folder', 'thumbs'),
-                'budget'    => self::BUDGET,
-            ]),
+            $this->thumbnailer(self::BUDGET),
             rtrim(Uri::root(true), '/'),
             array_filter(array_map('trim', preg_split('/\R/', (string) $this->params->get('exclude_paths', '')))),
             array_filter(array_map('trim', explode(',', (string) $this->params->get('exclude_classes', '')))),

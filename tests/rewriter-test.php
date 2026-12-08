@@ -76,6 +76,17 @@ foreach ([
 // Skip marker from onContentPrepare: removed, nothing else changes.
 check($rw->rewrite('<img ' . ImgRewriter::SKIP . ' src="/images/photo.jpg">', $S) === '<img src="/images/photo.jpg">', 'skip mark removed, tag otherwise unchanged');
 
+// Inline image with a width set by the editor: sizes from that width. The mark never stays.
+$out = $rw->rewrite('<img ' . ImgRewriter::INLINE . ' src="/images/photo.jpg" width="386" height="193">', $S);
+check(str_contains($out, 'sizes="(max-width: 386px) 100vw, 386px"') && !str_contains($out, 'data-maak'), 'inline width="386" → sizes from that width, mark removed', $out);
+$out = $rw->rewrite('<img ' . ImgRewriter::INLINE . ' src="/images/photo.jpg" style="float: left; width: 250px;">', $S);
+check(str_contains($out, 'sizes="(max-width: 250px) 100vw, 250px"'), 'inline style width: 250px → sizes from that width', $out);
+$out = $rw->rewrite('<img ' . ImgRewriter::INLINE . ' src="/images/photo.jpg" width="50%">', $S);
+check(str_contains($out, 'sizes="' . $S . '"'), 'inline width in % → page sizes', $out);
+$out = $rw->rewrite('<img src="/images/photo.jpg" width="386">', $S);
+check(str_contains($out, 'sizes="' . $S . '"'), 'width without inline mark (e.g. intro image) → page sizes', $out);
+check($rw->rewrite('<img ' . ImgRewriter::INLINE . ' src="/images/small.jpg">', $S) === '<img src="/images/small.jpg">', 'inline image without copies: only the mark is removed');
+
 // Other spellings of the same image.
 check(str_contains($rw->rewrite("<IMG SRC='/images/a%20b.jpg'>", $S), '960w'), 'upper case, single quotes, %20 in name');
 check(str_contains($rw->rewrite('<img src="images/a b.jpg#joomlaImage://local-images/a b.jpg?width=960&amp;height=640">', $S), '960w'), '#joomlaImage suffix with &amp;');

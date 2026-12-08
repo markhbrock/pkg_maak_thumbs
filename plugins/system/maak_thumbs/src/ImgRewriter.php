@@ -21,6 +21,9 @@ final class ImgRewriter
     /** Attribute that onContentPrepare puts on inline images when "Images in article text" is off. */
     public const SKIP = 'data-maak-thumbs-skip';
 
+    /** Attribute that onContentPrepare puts on the other inline images: their width attribute is the shown width. */
+    public const INLINE = 'data-maak-thumbs-inline';
+
     /** Give the next <img> fetchpriority="high" and no lazy loading (when it is rewritten). */
     public bool $priority = false;
 
@@ -55,8 +58,11 @@ final class ImgRewriter
         $attrs          = $this->attributes($tag);
 
         if (isset($attrs[self::SKIP])) {
-            return (string) preg_replace('/\s' . self::SKIP . '(?=[\s\/>])/i', '', $tag, 1);
+            return $this->strip($tag, self::SKIP);
         }
+
+        $inline = isset($attrs[self::INLINE]);
+        $tag    = $inline ? $this->strip($tag, self::INLINE) : $tag;
 
         if (isset($attrs['srcset']) || isset($attrs['data-original']) || !isset($attrs['src'])) {
             return $tag;
@@ -93,7 +99,7 @@ final class ImgRewriter
 
         // An existing sizes attribute (e.g. a fixed-size module image) wins over the page rule.
         if (!isset($attrs['sizes'])) {
-            $add['sizes'] = $sizes;
+            $add['sizes'] = ($inline ? $this->shownSizes($attrs) : null) ?? $sizes;
         }
 
         if (!isset($attrs['width']) && !isset($attrs['height'])) {
@@ -123,6 +129,27 @@ final class ImgRewriter
         }
 
         return (string) preg_replace('/\s*\/?>$/', $extra . '$0', $tag, 1);
+    }
+
+    /**
+     * The sizes of an image in article text with a width set by the editor (attribute or style in px):
+     * that width, or the full screen width on screens narrower than it.
+     */
+    private function shownSizes(array $attrs): ?string
+    {
+        if (preg_match('/^\s*(\d+)\s*(px)?\s*$/i', $attrs['width'] ?? '', $m)
+            || preg_match('/(?:^|;)\s*width\s*:\s*(\d+)px/i', html_entity_decode($attrs['style'] ?? ''), $m)) {
+            $width = (int) $m[1];
+
+            return $width > 0 ? "(max-width: {$width}px) 100vw, {$width}px" : null;
+        }
+
+        return null;
+    }
+
+    private function strip(string $tag, string $attribute): string
+    {
+        return (string) preg_replace('/\s' . $attribute . '(?=[\s\/>])/i', '', $tag, 1);
     }
 
     /**
