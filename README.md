@@ -19,6 +19,14 @@ Requires Joomla 5.x or 6.x and PHP 8.1+. Imagick gives the best quality. GD is t
 
 The build fails when a language key is missing in en-GB or nl-NL.
 
+## Test
+
+```bash
+php tests/thumbnailer-test.php    # needs PHP 8.1+ with Imagick and/or GD (WebP)
+```
+
+The test makes its own images in a temp folder. It runs every case with each available engine and compares GD with Imagick for all 8 EXIF orientations.
+
 ## License
 
 GNU General Public License version 2 or later. See `LICENSE`.

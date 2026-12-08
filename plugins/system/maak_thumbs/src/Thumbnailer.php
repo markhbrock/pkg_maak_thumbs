@@ -1,0 +1,440 @@
+<?php
+
+/**
+ * @package     MaakThumbs
+ * @copyright   (C) 2026 Maak IT
+ * @license     GNU General Public License version 2 or later
+ */
+
+namespace MaakIt\Plugin\System\MaakThumbs;
+
+\defined('_JEXEC') or die;
+
+/**
+ * Makes WebP copies of images in /images at fixed widths.
+ *
+ * Plain PHP without Joomla calls, so tests/thumbnailer-test.php runs it directly.
+ * No method throws: on any problem the result is null, the reason goes to $errors,
+ * and the caller keeps the original <img>.
+ */
+final class Thumbnailer
+{
+    /** Change this when the resize code changes, so old copies are replaced. */
+    private const VERSION = 1;
+
+    private const TYPES = ['jpg', 'jpeg', 'png', 'webp'];
+
+    /** Folder names the copy folder must never use. */
+    private const RESERVED = [
+        'administrator', 'api', 'cache', 'cli', 'components', 'images', 'includes', 'installation',
+        'language', 'layouts', 'libraries', 'media', 'modules', 'plugins', 'templates', 'tmp',
+    ];
+
+    /** @var string[] Reasons why a source was skipped, for the log and the status tab. */
+    public array $errors = [];
+
+    private string $root;
+
+    private string $imagesDir;
+
+    /** @var int[] Ascending, unique. */
+    private array $widths;
+
+    private int $quality;
+
+    private int $minWidth;
+
+    private string $folder;
+
+    private string $engine;
+
+    private int $maxPixels;
+
+    /** Sources this instance may still convert. Existing copies do not count. */
+    private int $budget;
+
+    /**
+     * @param string $root     Site root (JPATH_ROOT).
+     * @param array  $settings widths (int[]|string), quality, min_width, folder,
+     *                         engine (auto|imagick|gd), max_pixels, budget.
+     */
+    public function __construct(string $root, array $settings = [])
+    {
+        $this->root      = rtrim($root, '/');
+        $this->imagesDir = (string) realpath($this->root . '/images');
+
+        $widths = $settings['widths'] ?? [400, 800, 1200];
+        $widths = \is_array($widths) ? $widths : explode(',', (string) $widths);
+        $widths = array_filter(array_map('intval', $widths), static fn (int $w): bool => $w > 0);
+        sort($widths);
+        $this->widths = array_values(array_unique($widths));
+
+        $this->quality  = max(1, min(100, (int) ($settings['quality'] ?? 85)));
+        $this->minWidth = max(1, (int) ($settings['min_width'] ?? 600));
+        $this->folder   = (string) ($settings['folder'] ?? 'thumbs');
+        $this->budget   = (int) ($settings['budget'] ?? PHP_INT_MAX);
+
+        $engine = $settings['engine'] ?? 'auto';
+
+        if ($engine === 'auto') {
+            $engine = self::imagickWebp() ? 'imagick' : 'gd';
+        }
+
+        $this->engine = $engine;
+
+        // Imagick keeps pixels outside PHP's memory_limit. GD does not, so GD also gets a memory check.
+        $this->maxPixels = (int) ($settings['max_pixels'] ?? 50_000_000);
+    }
+
+    public static function imagickWebp(): bool
+    {
+        return class_exists(\Imagick::class) && \in_array('WEBP', \Imagick::queryFormats('WEBP'), true);
+    }
+
+    public static function gdWebp(): bool
+    {
+        return \function_exists('imagewebp');
+    }
+
+    public function engine(): string
+    {
+        return $this->engine;
+    }
+
+    /**
+     * The copies of one image, made now if needed and the budget allows it.
+     *
+     * @param string $src  An <img> src or an intro/full image value: "/images/a b.jpg",
+     *                     "images/a%20b.jpg", "images/a.jpg#joomlaImage://...".
+     * @param string $base Site base path for URLs (Uri::root(true)), e.g. "" or "/sub".
+     *
+     * @return array{width:int, height:int, srcset:array<int,string>}|null Null: keep the original.
+     */
+    public function copies(string $src, string $base = ''): ?array
+    {
+        try {
+            return $this->doCopies($src, rtrim($base, '/'));
+        } catch (\Throwable $e) {
+            $this->errors[] = $src . ': ' . $e->getMessage();
+
+            return null;
+        }
+    }
+
+    /**
+     * The relative path ("images/...") of a src, or null when it is not a local image of a supported type.
+     */
+    public function relativePath(string $src, string $base = ''): ?string
+    {
+        $path = preg_replace('/[#?].*$/s', '', trim($src));
+        $path = rawurldecode((string) $path);
+
+        if ($base !== '' && str_starts_with($path, $base . '/')) {
+            $path = substr($path, \strlen($base));
+        }
+
+        $path = ltrim($path, '/');
+
+        if (!str_starts_with($path, 'images/') || str_contains($path, "\0")) {
+            return null;
+        }
+
+        return \in_array(strtolower(pathinfo($path, PATHINFO_EXTENSION)), self::TYPES, true) ? $path : null;
+    }
+
+    /**
+     * The copy folder as an absolute path, or null when the setting is not safe.
+     */
+    public function folderPath(): ?string
+    {
+        if (!preg_match('/^[A-Za-z0-9_-]+$/', $this->folder) || \in_array(strtolower($this->folder), self::RESERVED, true)) {
+            return null;
+        }
+
+        return $this->root . '/' . $this->folder;
+    }
+
+    private function doCopies(string $src, string $base): ?array
+    {
+        $rel = $this->relativePath($src, $base);
+
+        if ($rel === null || $this->widths === []) {
+            return null;
+        }
+
+        $folder = $this->folderPath();
+
+        if ($folder === null) {
+            $this->errors[] = 'Unsafe copy folder: ' . $this->folder;
+
+            return null;
+        }
+
+        // Path safety: the real file must sit inside /images (no "..", no symlink out).
+        $file = realpath($this->root . '/' . $rel);
+
+        if ($file === false || $this->imagesDir === '' || !str_starts_with($file, $this->imagesDir . '/') || !is_file($file)) {
+            return null;
+        }
+
+        $info = @getimagesize($file);
+
+        if ($info === false || $info[0] < 1 || $info[1] < 1) {
+            $this->errors[] = $rel . ': not a readable image';
+
+            return null;
+        }
+
+        [$width, $height] = $info;
+
+        if ($width < $this->minWidth) {
+            return null;
+        }
+
+        if ($width * $height > $this->maxPixels) {
+            $this->errors[] = $rel . ": too large ({$width}×{$height})";
+
+            return null;
+        }
+
+        $targets = $this->targets($width);
+        $hash    = substr(md5($rel . '|' . filemtime($file) . '|' . $this->quality . '|' . self::VERSION), 0, 8);
+        $stem    = $this->stem($rel) . '-' . $hash;
+        $dir     = $folder . '/' . \dirname($stem);
+        $name    = basename($stem);
+        $missing = array_filter($targets, static fn (int $w): bool => !is_file("$dir/$name-$w.webp"));
+
+        if ($missing !== []) {
+            if ($this->budget < 1 || !$this->make($file, $dir, $name, $missing, $width, $height)) {
+                return null;
+            }
+
+            $this->budget--;
+        }
+
+        $url    = $base . '/' . $this->folder . '/' . implode('/', array_map('rawurlencode', explode('/', $stem)));
+        $srcset = [];
+
+        foreach ($targets as $w) {
+            $srcset[$w] = "$url-$w.webp";
+        }
+
+        return ['width' => $width, 'height' => $height, 'srcset' => $srcset];
+    }
+
+    /**
+     * Configured widths below the source width. When the source is not wider than the
+     * largest width, the source width itself is the largest copy. Never upscale.
+     *
+     * @return int[]
+     */
+    private function targets(int $width): array
+    {
+        $targets = array_values(array_filter($this->widths, static fn (int $w): bool => $w < $width));
+
+        if ($width <= end($this->widths)) {
+            $targets[] = $width;
+        }
+
+        return $targets;
+    }
+
+    /**
+     * "images/news/A b.jpg" → "news/A-b": safe names in a tree like /images. The hash
+     * in the file name keeps two sources apart that get the same safe name.
+     */
+    private function stem(string $rel): string
+    {
+        $path  = substr($rel, \strlen('images/'));
+        $parts = explode('/', \dirname($path));
+        $parts = array_filter($parts, static fn (string $p): bool => $p !== '.' && $p !== '');
+        $parts[] = pathinfo($path, PATHINFO_FILENAME);
+
+        return implode('/', array_map(
+            static fn (string $p): string => trim((string) preg_replace('/[^A-Za-z0-9._-]+/', '-', $p), '-.') ?: 'x',
+            $parts
+        ));
+    }
+
+    /**
+     * Decode the source once and write all missing widths. A lock per source stops two
+     * requests from doing the same work: the second one gives up and keeps the original.
+     *
+     * @param int[] $widths
+     */
+    private function make(string $file, string $dir, string $name, array $widths, int $width, int $height): bool
+    {
+        if (!is_dir($dir) && !@mkdir($dir, 0755, true) && !is_dir($dir)) {
+            $this->errors[] = "Cannot create $dir";
+
+            return false;
+        }
+
+        $this->guardFolder();
+
+        $lock = @fopen("$dir/$name.lock", 'c');
+
+        if ($lock === false || !flock($lock, LOCK_EX | LOCK_NB)) {
+            return false;
+        }
+
+        try {
+            $write = function (string $target, callable $save): bool {
+                $tmp = $target . '.' . getmypid() . '.tmp';
+
+                if (!$save($tmp) || !@rename($tmp, $target)) {
+                    @unlink($tmp);
+
+                    return false;
+                }
+
+                return true;
+            };
+
+            return $this->engine === 'imagick'
+                ? $this->makeImagick($file, $dir, $name, $widths, $write)
+                : $this->makeGd($file, $dir, $name, $widths, $width, $height, $write);
+        } finally {
+            flock($lock, LOCK_UN);
+            fclose($lock);
+            @unlink("$dir/$name.lock");
+        }
+    }
+
+    private function makeImagick(string $file, string $dir, string $name, array $widths, callable $write): bool
+    {
+        $image = new \Imagick($file);
+        $image->autoOrient();
+
+        if ($image->getImageColorspace() === \Imagick::COLORSPACE_CMYK) {
+            $image->transformImageColorspace(\Imagick::COLORSPACE_SRGB);
+        }
+
+        $image->stripImage();
+
+        foreach ($widths as $w) {
+            $copy = clone $image;
+
+            if ($copy->getImageWidth() > $w) {
+                $copy->resizeImage($w, 0, \Imagick::FILTER_LANCZOS, 1);
+            }
+
+            $copy->setImageFormat('webp');
+            $copy->setImageCompressionQuality($this->quality);
+            $ok = $write("$dir/$name-$w.webp", static fn (string $tmp): bool => $copy->writeImage('webp:' . $tmp));
+            $copy->clear();
+
+            if (!$ok) {
+                $this->errors[] = "$name-$w.webp: write failed";
+
+                return false;
+            }
+        }
+
+        $image->clear();
+
+        return true;
+    }
+
+    private function makeGd(string $file, string $dir, string $name, array $widths, int $width, int $height, callable $write): bool
+    {
+        // ponytail: rough GD estimate (≈5 bytes per pixel for source + copy); raise memory_limit or use Imagick for more.
+        $limit = $this->bytes((string) ini_get('memory_limit'));
+
+        if ($limit > 0 && memory_get_usage() + $width * $height * 5 > $limit) {
+            $this->errors[] = "$name: too large for GD memory ({$width}×{$height})";
+
+            return false;
+        }
+
+        $source = match (strtolower(pathinfo($file, PATHINFO_EXTENSION))) {
+            'jpg', 'jpeg' => @imagecreatefromjpeg($file),
+            'png'         => @imagecreatefrompng($file),
+            'webp'        => @imagecreatefromwebp($file),
+            default       => false,
+        };
+
+        if ($source === false) {
+            $this->errors[] = "$name: GD cannot read the source";
+
+            return false;
+        }
+
+        $source = $this->orientGd($source, $file);
+        $srcW   = imagesx($source);
+        $srcH   = imagesy($source);
+
+        foreach ($widths as $w) {
+            $w    = min($w, $srcW);
+            $h    = max(1, (int) round($srcH * $w / $srcW));
+            $copy = imagecreatetruecolor($w, $h);
+            imagealphablending($copy, false);
+            imagesavealpha($copy, true);
+            imagecopyresampled($copy, $source, 0, 0, 0, 0, $w, $h, $srcW, $srcH);
+            $ok = $write("$dir/$name-$w.webp", fn (string $tmp): bool => imagewebp($copy, $tmp, $this->quality));
+
+            if (!$ok) {
+                $this->errors[] = "$name-$w.webp: write failed";
+
+                return false;
+            }
+        }
+
+
+        return true;
+    }
+
+    /**
+     * GD ignores the EXIF orientation. Rotate/flip as Imagick::autoOrient() does.
+     */
+    private function orientGd(\GdImage $image, string $file): \GdImage
+    {
+        if (!\function_exists('exif_read_data') || !preg_match('/\.jpe?g$/i', $file)) {
+            return $image;
+        }
+
+        $orientation = (int) (@exif_read_data($file)['Orientation'] ?? 1);
+
+        // Turn first (imagerotate turns counter-clockwise), then mirror. The order matters for 5 and 7.
+        $angle = match ($orientation) {
+            3, 4    => 180,
+            5, 6    => -90,
+            7, 8    => 90,
+            default => 0,
+        };
+
+        if ($angle !== 0) {
+            $image = imagerotate($image, $angle, 0) ?: $image;
+        }
+
+        if (\in_array($orientation, [2, 4, 5, 7], true)) {
+            imageflip($image, IMG_FLIP_HORIZONTAL);
+        }
+
+        return $image;
+    }
+
+    /**
+     * Write index.html in the copy folder once, so the web server shows no file list.
+     */
+    private function guardFolder(): void
+    {
+        $index = $this->root . '/' . $this->folder . '/index.html';
+
+        if (!is_file($index)) {
+            @file_put_contents($index, '<!DOCTYPE html><title></title>');
+        }
+    }
+
+    private function bytes(string $value): int
+    {
+        $number = (int) $value;
+
+        return match (strtolower(substr(trim($value), -1))) {
+            'g'     => $number << 30,
+            'm'     => $number << 20,
+            'k'     => $number << 10,
+            default => $number,
+        };
+    }
+}
