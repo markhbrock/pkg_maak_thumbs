@@ -54,7 +54,11 @@
             </fieldset>
 
             <fieldset name="sizes" label="PLG_SYSTEM_MAAK_THUMBS_TAB_SIZES">
-                <field name="sizes_default" type="text" default="(min-width: 992px) 33vw, 100vw"
+                <field name="columns_from" type="number" default="992" min="1" filter="integer"
+                       label="PLG_SYSTEM_MAAK_THUMBS_COLUMNS_FROM_LABEL" description="PLG_SYSTEM_MAAK_THUMBS_COLUMNS_FROM_DESC"/>
+                <field name="max_width" type="number" default="0" min="0" filter="integer"
+                       label="PLG_SYSTEM_MAAK_THUMBS_MAX_WIDTH_LABEL" description="PLG_SYSTEM_MAAK_THUMBS_MAX_WIDTH_DESC"/>
+                <field name="sizes_default" type="text" default=""
                        label="PLG_SYSTEM_MAAK_THUMBS_SIZES_DEFAULT_LABEL" description="PLG_SYSTEM_MAAK_THUMBS_SIZES_DEFAULT_DESC"/>
                 <field name="sizes_rules" type="subform" multiple="true" layout="joomla.form.field.subform.repeatable-table"
                        label="PLG_SYSTEM_MAAK_THUMBS_SIZES_RULES_LABEL" description="PLG_SYSTEM_MAAK_THUMBS_SIZES_RULES_DESC">

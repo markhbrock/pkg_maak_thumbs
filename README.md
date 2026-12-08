@@ -23,6 +23,7 @@ The build fails when a language key is missing in en-GB or nl-NL.
 
 ```bash
 php tests/thumbnailer-test.php    # needs PHP 8.1+ with Imagick and/or GD (WebP)
+php tests/rewriter-test.php
 ```
 
 The test makes its own images in a temp folder. It runs every case with each available engine and compares GD with Imagick for all 8 EXIF orientations.

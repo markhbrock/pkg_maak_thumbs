@@ -10,20 +10,290 @@ namespace MaakIt\Plugin\System\MaakThumbs\Extension;
 
 \defined('_JEXEC') or die;
 
+use Joomla\CMS\Document\HtmlDocument;
+use Joomla\CMS\Event\Content\ContentPrepareEvent;
+use Joomla\CMS\Event\Model\PrepareFormEvent;
+use Joomla\CMS\Language\Text;
 use Joomla\CMS\Plugin\CMSPlugin;
+use Joomla\CMS\Uri\Uri;
+use Joomla\Event\Event;
 use Joomla\Event\SubscriberInterface;
+use MaakIt\Plugin\System\MaakThumbs\ImgRewriter;
+use MaakIt\Plugin\System\MaakThumbs\Thumbnailer;
 
 /**
  * Makes responsive WebP copies of site images and adds srcset/sizes to the HTML.
  * Files in /images never change.
+ *
+ * The component output and each module are rewritten separately. In the final page HTML the
+ * origin of an image is lost, and the Scope settings need it.
  */
 final class MaakThumbs extends CMSPlugin implements SubscriberInterface
 {
+    /** New sources converted per request. The rest keep the original until a later request. */
+    private const BUDGET = 5;
+
+    /** Checkbox defaults when the settings were never saved. Keep in step with maak_thumbs.xml. */
+    private const DEFAULTS = [
+        'views'  => ['blog', 'featured', 'category', 'article'],
+        'output' => ['modules', 'inline'],
+    ];
+
     protected $autoloadLanguage = true;
+
+    private ?bool $active = null;
+
+    private ?ImgRewriter $rewriter = null;
 
     public static function getSubscribedEvents(): array
     {
-        // Engine, rewrite and on-save events come in the next steps.
-        return [];
+        return [
+            'onAfterDispatch'      => 'rewriteComponent',
+            'onAfterRenderModule'  => 'rewriteModule',
+            'onContentPrepare'     => 'markInlineImages',
+            'onContentPrepareForm' => 'showPresetSizes',
+        ];
+    }
+
+    public function rewriteComponent(): void
+    {
+        if (!$this->active() || !$this->componentEnabled()) {
+            return;
+        }
+
+        $doc  = $this->getApplication()->getDocument();
+        $html = $doc->getBuffer('component');
+
+        if (!\is_string($html) || stripos($html, '<img') === false) {
+            return;
+        }
+
+        $rewriter           = $this->rewriter();
+        $rewriter->priority = true;
+        $doc->setBuffer($this->rewriteSegments($html), ['type' => 'component']);
+        $rewriter->priority = false;
+    }
+
+    public function rewriteModule(Event $event): void
+    {
+        $module = $event->getArgument('subject');
+
+        if (!\is_object($module) || empty($module->content) || !$this->active() || !$this->has('output', 'modules')) {
+            return;
+        }
+
+        $module->content = $this->rewriter()->rewrite((string) $module->content, $this->defaultSizes());
+    }
+
+    /**
+     * "Images in article text" off: mark those images so the component pass skips them.
+     * The mark is removed in that pass, so it never reaches the browser.
+     */
+    public function markInlineImages(ContentPrepareEvent $event): void
+    {
+        $item = $event->getItem();
+
+        if ($this->has('output', 'inline') || !str_starts_with($event->getContext(), 'com_content.') || empty($item->text)
+            || !$this->active() || !$this->componentEnabled()) {
+            return;
+        }
+
+        $item->text = (string) preg_replace('/<img\b/i', '<img ' . ImgRewriter::SKIP, $item->text);
+    }
+
+    /**
+     * Show the sizes value of each preset and of an empty default in the plugin form.
+     */
+    public function showPresetSizes(PrepareFormEvent $event): void
+    {
+        $form = $event->getForm();
+        $data = (object) $event->getData();
+
+        if ($form->getName() !== 'com_plugins.plugin' || ($data->element ?? '') !== 'maak_thumbs') {
+            return;
+        }
+
+        $form->setFieldAttribute('sizes_default', 'hint', $this->columnSizes(1), 'params');
+
+        foreach ($form->getXml()->xpath('//field[@name="sizes_rules"]/form/field[@name="layout"]/option') as $option) {
+            if (preg_match('/^col(\d)$|^full$/', (string) $option['value'], $m)) {
+                $option[0] = Text::_(trim((string) $option)) . ': ' . $this->columnSizes((int) ($m[1] ?? 1));
+            }
+        }
+    }
+
+    /**
+     * Blog and featured pages: leading items are full width, the other items use the "# Columns"
+     * setting of the menu item (or its inherited value). Other pages use one sizes value.
+     *
+     * ponytail: finds the containers by the core class names "blog-items" / "items-leading". An
+     * override without them gets the column sizes for all images; add a rule per menu item then.
+     */
+    private function rewriteSegments(string $html): string
+    {
+        $rewriter = $this->rewriter();
+        $default  = $this->defaultSizes();
+        $rule     = $this->ruleSizes();
+        $columns  = $this->blogColumns();
+
+        if ($rule !== null || $columns === null) {
+            return $rewriter->rewrite($html, $rule ?? $default);
+        }
+
+        preg_match_all('/<div\b[^>]*\bclass\s*=\s*"[^"]*\bblog-items\b[^"]*"[^>]*>/i', $html, $m, PREG_OFFSET_CAPTURE);
+
+        $out   = '';
+        $pos   = 0;
+        $sizes = $default;
+
+        foreach ($m[0] as [$tag, $offset]) {
+            $out  .= $rewriter->rewrite(substr($html, $pos, $offset - $pos), $sizes);
+            $sizes = $this->columnSizes(str_contains($tag, 'items-leading') ? 1 : $columns);
+            $pos   = $offset;
+        }
+
+        return $out . $rewriter->rewrite(substr($html, $pos), $sizes);
+    }
+
+    /**
+     * The sizes value for N equal columns, from the "Columns from" breakpoint and the optional
+     * maximum content width. 1 column = full width.
+     */
+    private function columnSizes(int $columns): string
+    {
+        $columns = max(1, $columns);
+        $from    = max(1, (int) $this->params->get('columns_from', 992));
+        $max     = max(0, (int) $this->params->get('max_width', 0));
+        $parts   = [];
+
+        if ($max > 0) {
+            $parts[] = "(min-width: {$max}px) " . (int) ceil($max / $columns) . 'px';
+        }
+
+        if ($columns > 1) {
+            $parts[] = "(min-width: {$from}px) " . (int) ceil(100 / $columns) . 'vw';
+        }
+
+        $parts[] = '100vw';
+
+        return implode(', ', $parts);
+    }
+
+    private function defaultSizes(): string
+    {
+        return trim((string) $this->params->get('sizes_default', '')) ?: $this->columnSizes(1);
+    }
+
+    /**
+     * The sizes of a rule for the active menu item, or null when there is none.
+     */
+    private function ruleSizes(): ?string
+    {
+        $id = (int) ($this->getApplication()->getMenu()->getActive()->id ?? 0);
+
+        foreach ((array) $this->params->get('sizes_rules', []) as $rule) {
+            $rule = (array) $rule;
+
+            if ($id === 0 || (int) ($rule['menuitem'] ?? 0) !== $id) {
+                continue;
+            }
+
+            $layout = (string) ($rule['layout'] ?? 'full');
+
+            if ($layout === 'custom') {
+                return trim((string) ($rule['sizes'] ?? '')) ?: $this->defaultSizes();
+            }
+
+            return $this->columnSizes($layout === 'full' ? 1 : (int) substr($layout, 3));
+        }
+
+        return null;
+    }
+
+    /**
+     * "# Columns" of the current blog or featured page (menu item value, or the inherited one),
+     * or null on other pages.
+     */
+    private function blogColumns(): ?int
+    {
+        $input = $this->getApplication()->getInput();
+        $view  = $input->getCmd('view');
+
+        if ($input->getCmd('option') !== 'com_content'
+            || !($view === 'featured' || ($view === 'category' && str_contains((string) $input->getString('layout'), 'blog')))) {
+            return null;
+        }
+
+        return max(1, (int) $this->getApplication()->getParams()->get('num_columns', 1));
+    }
+
+    /**
+     * Site, HTML document, and the menu assignment allows the active menu item.
+     */
+    private function active(): bool
+    {
+        if ($this->active !== null) {
+            return $this->active;
+        }
+
+        $app = $this->getApplication();
+
+        if (!$app->isClient('site') || !$app->getDocument() instanceof HtmlDocument) {
+            return $this->active = false;
+        }
+
+        $assignment = (int) $this->params->get('assignment', 0);
+        $selected   = \in_array((int) ($app->getMenu()->getActive()->id ?? 0), array_map('intval', (array) $this->params->get('menuitems', [])), true);
+
+        return $this->active = match ($assignment) {
+            1       => $selected,
+            -1      => !$selected,
+            default => true,
+        };
+    }
+
+    /**
+     * The view toggles for com_content; "Third-party components" for anything else.
+     */
+    private function componentEnabled(): bool
+    {
+        $input = $this->getApplication()->getInput();
+
+        if ($input->getCmd('option') !== 'com_content') {
+            return $this->has('output', 'components');
+        }
+
+        $view = match ($input->getCmd('view')) {
+            'featured' => 'featured',
+            'article'  => 'article',
+            'category' => str_contains((string) $input->getString('layout'), 'blog') ? 'blog' : 'category',
+            default    => null,
+        };
+
+        return $view !== null && $this->has('views', $view);
+    }
+
+    private function has(string $param, string $value): bool
+    {
+        $set = $this->params->get($param);
+
+        // ponytail: never saved → defaults. With all boxes unticked Joomla saves nothing, so that also means defaults.
+        return \in_array($value, $set === null ? self::DEFAULTS[$param] : (array) $set, true);
+    }
+
+    private function rewriter(): ImgRewriter
+    {
+        return $this->rewriter ??= new ImgRewriter(
+            new Thumbnailer(JPATH_ROOT, [
+                'widths'    => (string) $this->params->get('widths', '400,800,1200'),
+                'quality'   => (int) $this->params->get('quality', 85),
+                'min_width' => (int) $this->params->get('min_width', 600),
+                'folder'    => (string) $this->params->get('folder', 'thumbs'),
+                'budget'    => self::BUDGET,
+            ]),
+            rtrim(Uri::root(true), '/'),
+            array_filter(array_map('trim', preg_split('/\R/', (string) $this->params->get('exclude_paths', '')))),
+            array_filter(array_map('trim', explode(',', (string) $this->params->get('exclude_classes', '')))),
+        );
     }
 }

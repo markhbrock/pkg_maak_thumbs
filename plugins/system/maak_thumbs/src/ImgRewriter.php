@@ -1,0 +1,148 @@
+<?php
+
+/**
+ * @package     MaakThumbs
+ * @copyright   (C) 2026 Maak IT
+ * @license     GNU General Public License version 2 or later
+ */
+
+namespace MaakIt\Plugin\System\MaakThumbs;
+
+\defined('_JEXEC') or die;
+
+/**
+ * Adds srcset/sizes to <img> tags of local images. Only the tags change; the rest of the HTML
+ * stays byte for byte. A tag that cannot get copies stays exactly as it was.
+ *
+ * Plain PHP without Joomla calls, so tests/rewriter-test.php runs it directly.
+ */
+final class ImgRewriter
+{
+    /** Attribute that onContentPrepare puts on inline images when "Images in article text" is off. */
+    public const SKIP = 'data-maak-thumbs-skip';
+
+    /** Give the next <img> fetchpriority="high" and no lazy loading (when it is rewritten). */
+    public bool $priority = false;
+
+    /**
+     * @param string[] $excludePaths   fnmatch patterns on the relative path, e.g. "images/logos/*".
+     * @param string[] $excludeClasses Classes besides "no-thumb" that keep the original.
+     */
+    public function __construct(
+        private Thumbnailer $thumbs,
+        private string $base = '',
+        private array $excludePaths = [],
+        private array $excludeClasses = [],
+    ) {
+        $this->excludeClasses[] = 'no-thumb';
+    }
+
+    public function rewrite(string $html, string $sizes): string
+    {
+        if (stripos($html, '<img') === false) {
+            return $html;
+        }
+
+        return (string) preg_replace_callback('/<img\b[^>]*>/i', fn (array $m): string => $this->tag($m[0], $sizes), $html);
+    }
+
+    private function tag(string $tag, string $sizes): string
+    {
+        // The first <img> takes the priority slot, also when it keeps the original:
+        // a later image must not get fetchpriority="high".
+        $priority       = $this->priority;
+        $this->priority = false;
+        $attrs          = $this->attributes($tag);
+
+        if (isset($attrs[self::SKIP])) {
+            return (string) preg_replace('/\s' . self::SKIP . '(?=[\s\/>])/i', '', $tag, 1);
+        }
+
+        if (isset($attrs['srcset']) || isset($attrs['data-original']) || !isset($attrs['src'])) {
+            return $tag;
+        }
+
+        if (array_intersect(preg_split('/\s+/', $attrs['class'] ?? '', -1, PREG_SPLIT_NO_EMPTY), $this->excludeClasses) !== []) {
+            return $tag;
+        }
+
+        $src = html_entity_decode($attrs['src'], ENT_QUOTES | ENT_HTML5);
+        $rel = $this->thumbs->relativePath($src, $this->base);
+
+        if ($rel === null) {
+            return $tag;
+        }
+
+        foreach ($this->excludePaths as $pattern) {
+            if (fnmatch($pattern, $rel)) {
+                return $tag;
+            }
+        }
+
+        $copies = $this->thumbs->copies($src, $this->base);
+
+        if ($copies === null) {
+            return $tag;
+        }
+
+        $widths = array_keys($copies['srcset']);
+        $middle = $copies['srcset'][$widths[intdiv(\count($widths), 2)]];
+        $srcset = implode(', ', array_map(static fn (int $w, string $url): string => "$url {$w}w", $widths, $copies['srcset']));
+
+        $add = ['srcset' => $srcset];
+
+        // An existing sizes attribute (e.g. a fixed-size module image) wins over the page rule.
+        if (!isset($attrs['sizes'])) {
+            $add['sizes'] = $sizes;
+        }
+
+        if (!isset($attrs['width']) && !isset($attrs['height'])) {
+            $add['width']  = (string) $copies['width'];
+            $add['height'] = (string) $copies['height'];
+        }
+
+        if ($priority) {
+            $tag = (string) preg_replace('/\sloading\s*=\s*("lazy"|\'lazy\'|lazy)(?=[\s\/>])/i', '', $tag, 1);
+
+            if (!isset($attrs['fetchpriority'])) {
+                $add['fetchpriority'] = 'high';
+            }
+        } elseif (!isset($attrs['loading'])) {
+            $add['loading'] = 'lazy';
+        }
+
+        if (!isset($attrs['decoding'])) {
+            $add['decoding'] = 'async';
+        }
+
+        $tag   = (string) preg_replace('/(\ssrc\s*=\s*)("[^"]*"|\'[^\']*\'|[^\s>]+)/i', '$1"' . $this->escape($middle) . '"', $tag, 1);
+        $extra = '';
+
+        foreach ($add as $name => $value) {
+            $extra .= ' ' . $name . '="' . $this->escape($value) . '"';
+        }
+
+        return (string) preg_replace('/\s*\/?>$/', $extra . '$0', $tag, 1);
+    }
+
+    /**
+     * @return array<string,string> Lower-case attribute names to raw (still entity-encoded) values.
+     */
+    private function attributes(string $tag): array
+    {
+        preg_match_all('/([^\s=\/>"\']+)(?:\s*=\s*(?:"([^"]*)"|\'([^\']*)\'|([^\s>"\']+)))?/', substr($tag, 4, -1), $m, PREG_SET_ORDER);
+        $attrs = [];
+
+        foreach ($m as $a) {
+            $attrs[strtolower($a[1])] ??= ($a[2] ?? '') . ($a[3] ?? '') . ($a[4] ?? '');
+        }
+
+        return $attrs;
+    }
+
+    private function escape(string $value): string
+    {
+        // $ and \ are special in preg_replace replacements.
+        return addcslashes(htmlspecialchars($value, ENT_QUOTES | ENT_HTML5, 'UTF-8'), '\\$');
+    }
+}
