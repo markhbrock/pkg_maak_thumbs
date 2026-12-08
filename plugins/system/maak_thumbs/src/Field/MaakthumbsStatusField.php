@@ -46,10 +46,11 @@ final class MaakthumbsStatusField extends FormField
         $stats  = $thumbs->stats();
         $path   = $thumbs->folderPath();
         $ok     = $path !== null && (is_dir($path) ? is_writable($path) : is_writable(JPATH_ROOT));
-        $engine = match (true) {
-            Thumbnailer::imagickWebp() => [true, Text::sprintf('PLG_SYSTEM_MAAK_THUMBS_ENGINE_IMAGICK', phpversion('imagick'))],
-            Thumbnailer::gdWebp()      => [true, Text::_('PLG_SYSTEM_MAAK_THUMBS_ENGINE_GD')],
-            default                    => [false, Text::_('PLG_SYSTEM_MAAK_THUMBS_ENGINE_NONE')],
+        $library = Thumbnailer::library();
+        $engine  = match (true) {
+            str_starts_with($library, 'Imagick') => [true, Text::sprintf('PLG_SYSTEM_MAAK_THUMBS_ENGINE_IMAGICK', substr($library, 8))],
+            $library === 'GD'                    => [true, Text::_('PLG_SYSTEM_MAAK_THUMBS_ENGINE_GD')],
+            default                              => [false, Text::_('PLG_SYSTEM_MAAK_THUMBS_ENGINE_NONE')],
         };
 
         foreach (self::JS_KEYS as $key) {

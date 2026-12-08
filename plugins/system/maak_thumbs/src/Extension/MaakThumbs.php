@@ -401,13 +401,7 @@ final class MaakThumbs extends CMSPlugin implements SubscriberInterface
 
     private function thumbnailer(int $budget): Thumbnailer
     {
-        return new Thumbnailer(JPATH_ROOT, [
-            'widths'    => (string) $this->params->get('widths', '400,800,1200'),
-            'quality'   => (int) $this->params->get('quality', 85),
-            'min_width' => (int) $this->params->get('min_width', 600),
-            'folder'    => (string) $this->params->get('folder', 'thumbs'),
-            'budget'    => $budget,
-        ]);
+        return Thumbnailer::fromParams(JPATH_ROOT, $this->params->toArray(), $budget);
     }
 
     /**
@@ -415,7 +409,7 @@ final class MaakThumbs extends CMSPlugin implements SubscriberInterface
      */
     private function excludePaths(): array
     {
-        return array_values(array_filter(array_map('trim', preg_split('/\R/', (string) $this->params->get('exclude_paths', '')))));
+        return Thumbnailer::patterns((string) $this->params->get('exclude_paths', ''));
     }
 
     private function rewriter(): ImgRewriter

@@ -100,6 +100,8 @@
                 <field name="status" type="MaakthumbsStatus" label="PLG_SYSTEM_MAAK_THUMBS_STATUS_LABEL"/>
                 <field name="folder" type="text" default="thumbs" pattern="^[A-Za-z0-9_\-]+$"
                        label="PLG_SYSTEM_MAAK_THUMBS_FOLDER_LABEL" description="PLG_SYSTEM_MAAK_THUMBS_FOLDER_DESC"/>
+                <field name="cron_note" type="note" class="alert alert-light"
+                       label="PLG_SYSTEM_MAAK_THUMBS_CRON_LABEL" description="PLG_SYSTEM_MAAK_THUMBS_CRON_DESC"/>
                 <field name="uninstall_delete" type="radio" layout="joomla.form.field.radio.switcher" default="0" filter="integer"
                        label="PLG_SYSTEM_MAAK_THUMBS_UNINSTALL_LABEL" description="PLG_SYSTEM_MAAK_THUMBS_UNINSTALL_DESC">
                     <option value="0">PLG_SYSTEM_MAAK_THUMBS_UNINSTALL_KEEP</option>

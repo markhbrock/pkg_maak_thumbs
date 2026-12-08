@@ -12,6 +12,7 @@
     <blockChildUninstall>true</blockChildUninstall>
     <files folder="packages">
         <file type="plugin" id="maak_thumbs" group="system">plg_system_maak_thumbs.zip</file>
+        <file type="plugin" id="maak_thumbs" group="console">plg_console_maak_thumbs.zip</file>
     </files>
     <languages folder="language">
         <language tag="en-GB">en-GB/pkg_maak_thumbs.sys.ini</language>

@@ -31,6 +31,8 @@ You choose where the plugin works (menu items, page types, modules) in System - 
 The System tab shows which image library the server uses and how much disk space the copies take.
 After you install the plugin, click "Make copies now" once: all images get their copies, and the
 first visitors do not wait. "Remove unused copies" cleans up copies of deleted or replaced images.
+The same actions also run from the command line (`php cli/joomla.php maakthumbs:generate`, `:prune`,
+`:status`), for example in a weekly cron job.
 
 ### Technical changes
 #### Added
@@ -66,6 +68,11 @@ first visitors do not wait. "Remove unused copies" cleans up copies of deleted o
   copies, through `com_ajax` (admin, CSRF token, `core.manage` on `com_plugins`).
 - `Thumbnailer`: `sources()`, `makeAll()`, `prune()` (also removes copies of widths no longer used and old
   `.tmp`/`.lock` files), `clear()` (refuses a symlinked folder), `stats()`.
+- `plg_console_maak_thumbs`: `maakthumbs:generate`, `maakthumbs:prune`, `maakthumbs:status`. They use the saved
+  settings of the system plugin, also when it is disabled. Exit code 1 without WebP support or with an unsafe
+  copy folder. System tab: a note with the commands.
+- `Thumbnailer::fromParams()`, `patterns()`, `library()`: shared by both plugins and the status field.
+- Install: both plugins are enabled on first install. (An update does not enable a plugin that an admin disabled.)
 - Uninstall option: with "Delete copy folder", uninstalling the package removes the copy folder.
 - Sizes tab: a visible "How sizes works" note (px, vw, conditions, calc, with an example) and help text
   under the custom sizes field.

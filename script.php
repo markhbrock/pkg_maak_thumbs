@@ -49,7 +49,7 @@ class Pkg_Maak_ThumbsInstallerScript extends InstallerScript
     }
 
     /**
-     * Enable the system plugin on first install, so the package works without configuration.
+     * Enable both plugins on first install, so the package works without configuration.
      */
     public function postflight(string $type, InstallerAdapter $parent): void
     {
@@ -62,7 +62,7 @@ class Pkg_Maak_ThumbsInstallerScript extends InstallerScript
             ->update($db->quoteName('#__extensions'))
             ->set($db->quoteName('enabled') . ' = 1')
             ->where($db->quoteName('type') . ' = ' . $db->quote('plugin'))
-            ->where($db->quoteName('folder') . ' = ' . $db->quote('system'))
+            ->whereIn($db->quoteName('folder'), ['system', 'console'], \Joomla\Database\ParameterType::STRING)
             ->where($db->quoteName('element') . ' = ' . $db->quote('maak_thumbs'));
         $db->setQuery($query)->execute();
     }

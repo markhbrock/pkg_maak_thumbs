@@ -11,6 +11,14 @@ Requires Joomla 5.x or 6.x and PHP 8.1+. Imagick gives the best quality. GD is t
 
 > Status: in development (v0.x). See issue #1 for the v1 steps.
 
+## Command line
+
+```bash
+php cli/joomla.php maakthumbs:generate   # make the missing copies (after a large upload)
+php cli/joomla.php maakthumbs:prune      # remove unused copies (weekly cron job)
+php cli/joomla.php maakthumbs:status     # library, numbers, disk use
+```
+
 ## Build
 
 ```bash

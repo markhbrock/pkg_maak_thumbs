@@ -89,6 +89,42 @@ final class Thumbnailer
         $this->maxPixels = (int) ($settings['max_pixels'] ?? 50_000_000);
     }
 
+    /**
+     * An instance from the plugin settings (as saved in #__extensions.params).
+     */
+    public static function fromParams(string $root, array $params, int $budget = PHP_INT_MAX): self
+    {
+        return new self($root, [
+            'widths'    => (string) ($params['widths'] ?? '400,800,1200'),
+            'quality'   => (int) ($params['quality'] ?? 85),
+            'min_width' => (int) ($params['min_width'] ?? 600),
+            'folder'    => (string) ($params['folder'] ?? 'thumbs'),
+            'budget'    => $budget,
+        ]);
+    }
+
+    /**
+     * The "Excluded paths" setting as a list of fnmatch patterns.
+     *
+     * @return string[]
+     */
+    public static function patterns(string $lines): array
+    {
+        return array_values(array_filter(array_map('trim', preg_split('/\R/', $lines))));
+    }
+
+    /**
+     * The image library, for status displays: "Imagick 3.8.1", "GD", or "" (no WebP).
+     */
+    public static function library(): string
+    {
+        return match (true) {
+            self::imagickWebp() => 'Imagick ' . phpversion('imagick'),
+            self::gdWebp()      => 'GD',
+            default             => '',
+        };
+    }
+
     public static function imagickWebp(): bool
     {
         return class_exists(\Imagick::class) && \in_array('WEBP', \Imagick::queryFormats('WEBP'), true);
