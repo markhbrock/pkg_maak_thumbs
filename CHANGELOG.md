@@ -1,7 +1,35 @@
 # Changelog
 
-## [0.1.0] — 2026-12-08
-### Added
+Each version has two parts:
+
+- **Highlights**: short paragraphs for site admins, in plain language. They answer "what does this
+  update give me, and do I need to do anything?". This text is also used for the Joomla update
+  changelog, the GitHub release and a blog post.
+- **Technical changes**: the full list for developers ([Keep a Changelog](https://keepachangelog.com/)).
+
+Work in progress goes under `[Unreleased]`. A release renames it to the version and date.
+Groups under Technical changes: `#### Added`, `#### Changed`, `#### Fixed`, `#### Removed`, `#### Security`.
+
+## [Unreleased]
+
+### Highlights
+
+Overview pages now load small, sharp WebP copies of your images instead of the large originals.
+Editors upload images as before. The site makes the copies itself, and the original files never change.
+A news overview loads a fraction of the data it loaded before.
+
+The copies follow your layout. Blog and featured pages use the number of columns of their menu item,
+so each screen gets a copy of the right width. An image in the article text with a width set by
+the editor gets a copy of that width.
+
+Infographics stay readable: a click on a large article image opens the original file at full size.
+Each article can switch this on or off with the new field "Enlarge on click".
+
+When an editor saves an article, the copies are made at once, so visitors never wait for them.
+You choose where the plugin works (menu items, page types, modules) in System - Maak Thumbs.
+
+### Technical changes
+#### Added
 - Package skeleton: `pkg_maak_thumbs` with `plg_system_maak_thumbs`.
 - Settings tabs: General, Scope, Sizes, Full view, Exclusions, System (en-GB, nl-NL).
 - Install script: checks Joomla 5.0+ and PHP 8.1+, enables the plugin on first install.
@@ -26,3 +54,6 @@
 - On save (`onContentAfterSave`, admin and frontend editing): copies of the intro and full image are made
   at once, without the per-request limit. A problem shows a warning; the save always succeeds.
 - `build.sh` also checks language keys used in PHP.
+- Full view: the full image of an article links to the original file when it is wider than the largest copy
+  (setting "Article image click": off / link to original). Article field "Enlarge on click" (auto / yes / no)
+  in Images and Links.

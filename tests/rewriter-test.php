@@ -106,6 +106,17 @@ $out          = $rw->rewrite($first . '<img src="/images/photo.jpg">', $S);
 check(str_starts_with($out, $first), 'first image without copies: unchanged, but it takes the priority slot', $out);
 check(!str_contains($out, 'fetchpriority'), 'a later image does not get fetchpriority', $out);
 
+// Link to the original (full view).
+$L   = 'Open the image at full size';
+$fig = '<figure class="item-image"><img src="images/photo.jpg#joomlaImage://local-images/photo.jpg?width=2000&amp;height=1000" alt="x"></figure>';
+$out = $rw->linkOriginal($fig, 'images/photo.jpg#joomlaImage://local-images/photo.jpg?width=2000&height=1000', $L);
+check($out === '<figure class="item-image"><a href="/images/photo.jpg" class="maak-thumbs-original" aria-label="' . $L . '" style="cursor: zoom-in"><img src="images/photo.jpg#joomlaImage://local-images/photo.jpg?width=2000&amp;height=1000" alt="x"></a></figure>', 'full image gets a link to the original', $out);
+check(str_contains($rw->rewrite($out, $S), 'srcset=') && str_contains($rw->rewrite($out, $S), 'href="/images/photo.jpg"'), 'rewrite after linking: copies inside, link to the original kept');
+$linked = '<a href="/x"><img src="/images/photo.jpg"></a>';
+check($rw->linkOriginal($linked, 'images/photo.jpg', $L) === $linked, 'image already in a link → unchanged');
+check($rw->linkOriginal('<img src="/images/a b.jpg">', 'images/photo.jpg', $L) === '<img src="/images/a b.jpg">', 'other image → unchanged');
+check(str_contains($rw->linkOriginal('<img src="/images/a%20b.jpg">', 'images/a b.jpg', $L), 'href="/images/a%20b.jpg"'), 'space in name → encoded href');
+
 // No <img>: same string back.
 $html = '<div class="x">no images here</div>';
 check($rw->rewrite($html, $S) === $html, 'HTML without <img> unchanged');

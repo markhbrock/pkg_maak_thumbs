@@ -49,6 +49,40 @@ final class ImgRewriter
         return (string) preg_replace_callback('/<img\b[^>]*>/i', fn (array $m): string => $this->tag($m[0], $sizes), $html);
     }
 
+    /**
+     * Put a link to the original file around the first <img> of that file that is not in a link yet.
+     * Use it before rewrite(): the rewrite then changes only the tag inside the link.
+     */
+    public function linkOriginal(string $html, string $src, string $label): string
+    {
+        $rel = $this->thumbs->relativePath($src, $this->base);
+
+        if ($rel === null || !preg_match_all('/<img\b[^>]*>/i', $html, $m, PREG_OFFSET_CAPTURE)) {
+            return $html;
+        }
+
+        foreach ($m[0] as [$tag, $offset]) {
+            $tagSrc = html_entity_decode($this->attributes($tag)['src'] ?? '', ENT_QUOTES | ENT_HTML5);
+
+            if ($this->thumbs->relativePath($tagSrc, $this->base) !== $rel) {
+                continue;
+            }
+
+            // Already inside <a>…</a>: leave it.
+            if (preg_match('/<a\b(?:(?!<\/a>).)*$/is', substr($html, 0, $offset))) {
+                return $html;
+            }
+
+            $href = $this->base . '/' . implode('/', array_map('rawurlencode', explode('/', $rel)));
+            $open = '<a href="' . htmlspecialchars($href, ENT_QUOTES | ENT_HTML5) . '" class="maak-thumbs-original"'
+                . ' aria-label="' . htmlspecialchars($label, ENT_QUOTES | ENT_HTML5) . '" style="cursor: zoom-in">';
+
+            return substr($html, 0, $offset) . $open . $tag . '</a>' . substr($html, $offset + \strlen($tag));
+        }
+
+        return $html;
+    }
+
     private function tag(string $tag, string $sizes): string
     {
         // The first <img> takes the priority slot, also when it keeps the original:

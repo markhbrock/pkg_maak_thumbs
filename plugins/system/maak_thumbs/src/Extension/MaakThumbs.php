@@ -49,13 +49,16 @@ final class MaakThumbs extends CMSPlugin implements SubscriberInterface
 
     private ?ImgRewriter $rewriter = null;
 
+    /** The article of a single-article page, from onContentPrepare. Its full image may get a link. */
+    private ?object $article = null;
+
     public static function getSubscribedEvents(): array
     {
         return [
             'onAfterDispatch'      => 'rewriteComponent',
             'onAfterRenderModule'  => 'rewriteModule',
-            'onContentPrepare'     => 'markInlineImages',
-            'onContentPrepareForm' => 'showPresetSizes',
+            'onContentPrepare'     => 'prepareArticle',
+            'onContentPrepareForm' => 'prepareForm',
             'onContentAfterSave'   => 'makeCopiesOnSave',
         ];
     }
@@ -93,21 +96,26 @@ final class MaakThumbs extends CMSPlugin implements SubscriberInterface
     }
 
     /**
-     * Mark the images in article text. "Images in article text" on: their width attribute gives
-     * their sizes. Off: the component pass skips them. The pass removes the mark, so it never
-     * reaches the browser.
+     * Remember the article of a single-article page (for the link to the original), and mark the
+     * images in its text. "Images in article text" on: their width attribute gives their sizes.
+     * Off: the component pass skips them. The pass removes the mark, so it never reaches the browser.
      */
-    public function markInlineImages(ContentPrepareEvent $event): void
+    public function prepareArticle(ContentPrepareEvent $event): void
     {
         $item = $event->getItem();
 
-        if ($this->dispatched || !str_starts_with($event->getContext(), 'com_content.') || empty($item->text)
-            || !$this->active() || !$this->componentEnabled()) {
+        if ($this->dispatched || !str_starts_with($event->getContext(), 'com_content.') || !$this->active() || !$this->componentEnabled()) {
             return;
         }
 
-        $mark       = $this->has('output', 'inline') ? ImgRewriter::INLINE : ImgRewriter::SKIP;
-        $item->text = (string) preg_replace('/<img\b/i', '<img ' . $mark, $item->text);
+        if ($event->getContext() === 'com_content.article' && $this->getApplication()->getInput()->getCmd('view') === 'article') {
+            $this->article ??= $item;
+        }
+
+        if (!empty($item->text)) {
+            $mark       = $this->has('output', 'inline') ? ImgRewriter::INLINE : ImgRewriter::SKIP;
+            $item->text = (string) preg_replace('/<img\b/i', '<img ' . $mark, $item->text);
+        }
     }
 
     /**
@@ -140,12 +148,25 @@ final class MaakThumbs extends CMSPlugin implements SubscriberInterface
     }
 
     /**
-     * Show the sizes value of each preset and of an empty default in the plugin form.
+     * Article form: add "Enlarge on click" to the full image. Plugin form: show the sizes value
+     * of each preset and of an empty default.
      */
-    public function showPresetSizes(PrepareFormEvent $event): void
+    public function prepareForm(PrepareFormEvent $event): void
     {
         $form = $event->getForm();
         $data = (object) $event->getData();
+
+        if ($form->getName() === 'com_content.article') {
+            $form->load('<form><fields name="images"><fieldset name="image-full">
+                <field name="maakthumbs_enlarge" type="list" default="" label="PLG_SYSTEM_MAAK_THUMBS_ENLARGE_LABEL"
+                       description="PLG_SYSTEM_MAAK_THUMBS_ENLARGE_DESC">
+                    <option value="">PLG_SYSTEM_MAAK_THUMBS_ENLARGE_AUTO</option>
+                    <option value="1">JYES</option>
+                    <option value="0">JNO</option>
+                </field></fieldset></fields></form>');
+
+            return;
+        }
 
         if ($form->getName() !== 'com_plugins.plugin' || ($data->element ?? '') !== 'maak_thumbs') {
             return;
@@ -169,6 +190,7 @@ final class MaakThumbs extends CMSPlugin implements SubscriberInterface
      */
     private function rewriteSegments(string $html): string
     {
+        $html     = $this->linkFullImage($html);
         $rewriter = $this->rewriter();
         $default  = $this->defaultSizes();
         $rule     = $this->ruleSizes();
@@ -191,6 +213,38 @@ final class MaakThumbs extends CMSPlugin implements SubscriberInterface
         }
 
         return $out . $rewriter->rewrite(substr($html, $pos), $sizes);
+    }
+
+    /**
+     * Single article: put a link to the original around the full image. "Enlarge on click" in the
+     * article decides; on "Auto" the plugin setting decides, and only for images wider than the
+     * largest copy (only those lose detail).
+     */
+    private function linkFullImage(string $html): string
+    {
+        $images = json_decode((string) ($this->article->images ?? ''), true);
+        $src    = \is_array($images) ? (string) ($images['image_fulltext'] ?? '') : '';
+
+        if ($src === '') {
+            return $html;
+        }
+
+        $link = match ((string) ($images['maakthumbs_enlarge'] ?? '')) {
+            '1'     => true,
+            '0'     => false,
+            default => $this->params->get('full_view', 'link') === 'link' && $this->widerThanCopies($src),
+        };
+
+        return $link ? $this->rewriter()->linkOriginal($html, $src, Text::_('PLG_SYSTEM_MAAK_THUMBS_OPEN_ORIGINAL')) : $html;
+    }
+
+    private function widerThanCopies(string $src): bool
+    {
+        $rel    = $this->thumbnailer(0)->relativePath($src, rtrim(Uri::root(true), '/'));
+        $size   = $rel !== null ? @getimagesize(JPATH_ROOT . '/' . $rel) : false;
+        $widths = array_map('intval', explode(',', (string) $this->params->get('widths', '400,800,1200')));
+
+        return $size !== false && $size[0] > max($widths);
     }
 
     /**
