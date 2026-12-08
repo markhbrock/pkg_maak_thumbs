@@ -33,6 +33,9 @@ final class Thumbnailer
     /** @var string[] Reasons why a source was skipped, for the log and the status tab. */
     public array $errors = [];
 
+    /** Sources converted by this instance (for the progress of "Make copies now"). */
+    public int $made = 0;
+
     private string $root;
 
     private string $imagesDir;
@@ -154,17 +157,211 @@ final class Thumbnailer
         return $this->root . '/' . $this->folder;
     }
 
+    /**
+     * All source images in /images, relative ("images/..."), sorted. Symlinked folders are not followed.
+     *
+     * @param string[] $exclude fnmatch patterns on the relative path.
+     *
+     * @return string[]
+     */
+    public function sources(array $exclude = []): array
+    {
+        if ($this->imagesDir === '') {
+            return [];
+        }
+
+        $out = [];
+        $all = new \RecursiveIteratorIterator(
+            new \RecursiveDirectoryIterator($this->imagesDir, \FilesystemIterator::SKIP_DOTS),
+            \RecursiveIteratorIterator::LEAVES_ONLY,
+            \RecursiveIteratorIterator::CATCH_GET_CHILD
+        );
+
+        foreach ($all as $file) {
+            if (!$file->isFile() || !\in_array(strtolower($file->getExtension()), self::TYPES, true)) {
+                continue;
+            }
+
+            $rel = 'images/' . substr($file->getPathname(), \strlen($this->imagesDir) + 1);
+
+            foreach ($exclude as $pattern) {
+                if (fnmatch($pattern, $rel)) {
+                    continue 2;
+                }
+            }
+
+            $out[] = $rel;
+        }
+
+        sort($out);
+
+        return $out;
+    }
+
+    /**
+     * Make the copies of all sources, from $offset on, until $seconds have passed.
+     * Call again with the returned offset until done is true.
+     *
+     * @param string[] $exclude
+     *
+     * @return array{offset:int, total:int, made:int, done:bool}
+     */
+    public function makeAll(int $offset, float $seconds, array $exclude = []): array
+    {
+        $sources = $this->sources($exclude);
+        $total   = \count($sources);
+        $start   = microtime(true);
+        $i       = max(0, $offset);
+
+        // At least one source per call, so a slow source cannot stop the progress.
+        for (; $i < $total && ($i === $offset || microtime(true) - $start < $seconds); $i++) {
+            $this->copies($sources[$i]);
+        }
+
+        return ['offset' => $i, 'total' => $total, 'made' => $this->made, 'done' => $i >= $total];
+    }
+
+    /**
+     * Delete copies that no current source needs: deleted or replaced sources, old settings, widths
+     * no longer used. Also old .tmp/.lock files (older than an hour) and empty folders.
+     *
+     * @return int Number of deleted copies.
+     */
+    public function prune(): int
+    {
+        $folder = $this->safeFolder();
+
+        if ($folder === null) {
+            return 0;
+        }
+
+        $keep = [];
+
+        foreach ($this->sources() as $rel) {
+            $plan = $this->plan($rel);
+
+            foreach ($plan['targets'] ?? [] as $w) {
+                $keep["$folder/{$plan['stem']}-$w.webp"] = true;
+            }
+        }
+
+        $deleted = 0;
+
+        foreach ($this->walk($folder) as $path => $info) {
+            if ($info->isDir()) {
+                @rmdir($path); // only works when empty
+
+                continue;
+            }
+
+            $ext = strtolower($info->getExtension());
+
+            if ($ext === 'webp' && !isset($keep[$path])) {
+                $deleted += (int) @unlink($path);
+            } elseif (($ext === 'tmp' || $ext === 'lock') && $info->getMTime() < time() - 3600) {
+                @unlink($path);
+            }
+        }
+
+        return $deleted;
+    }
+
+    /**
+     * Delete all copies. The folder and its index.html stay unless $folderToo.
+     *
+     * @return int Number of deleted copies.
+     */
+    public function clear(bool $folderToo = false): int
+    {
+        $folder = $this->safeFolder();
+
+        if ($folder === null) {
+            return 0;
+        }
+
+        $deleted = 0;
+
+        foreach ($this->walk($folder) as $path => $info) {
+            if ($info->isDir()) {
+                @rmdir($path);
+            } elseif ($folderToo || $path !== "$folder/index.html") {
+                $deleted += (int) (@unlink($path) && $info->getExtension() === 'webp');
+            }
+        }
+
+        if ($folderToo) {
+            @rmdir($folder);
+        }
+
+        return $deleted;
+    }
+
+    /**
+     * @return array{sources:int, copies:int, bytes:int}
+     */
+    public function stats(): array
+    {
+        $copies = 0;
+        $bytes  = 0;
+        $folder = $this->safeFolder();
+
+        foreach ($folder !== null ? $this->walk($folder) : [] as $info) {
+            if ($info->isFile() && strtolower($info->getExtension()) === 'webp') {
+                $copies++;
+                $bytes += $info->getSize();
+            }
+        }
+
+        return ['sources' => \count($this->sources()), 'copies' => $copies, 'bytes' => $bytes];
+    }
+
     private function doCopies(string $src, string $base): ?array
     {
-        $rel = $this->relativePath($src, $base);
+        $rel  = $this->relativePath($src, $base);
+        $plan = $rel !== null ? $this->plan($rel) : null;
 
-        if ($rel === null || $this->widths === []) {
+        if ($plan === null) {
             return null;
         }
 
-        $folder = $this->folderPath();
+        ['file' => $file, 'width' => $width, 'height' => $height, 'stem' => $stem, 'targets' => $targets] = $plan;
 
-        if ($folder === null) {
+        $dir     = $this->root . '/' . $this->folder . '/' . \dirname($stem);
+        $name    = basename($stem);
+        $missing = array_filter($targets, static fn (int $w): bool => !is_file("$dir/$name-$w.webp"));
+
+        if ($missing !== []) {
+            if ($this->budget < 1 || !$this->make($file, $dir, $name, $missing, $width, $height)) {
+                return null;
+            }
+
+            $this->budget--;
+            $this->made++;
+        }
+
+        $url    = $base . '/' . $this->folder . '/' . implode('/', array_map('rawurlencode', explode('/', $stem)));
+        $srcset = [];
+
+        foreach ($targets as $w) {
+            $srcset[$w] = "$url-$w.webp";
+        }
+
+        return ['width' => $width, 'height' => $height, 'srcset' => $srcset];
+    }
+
+    /**
+     * What a source gets: its file, size, copy name (stem, relative to the copy folder) and widths.
+     * Null when it gets no copies.
+     *
+     * @return array{file:string, width:int, height:int, stem:string, targets:int[]}|null
+     */
+    private function plan(string $rel): ?array
+    {
+        if ($this->widths === []) {
+            return null;
+        }
+
+        if ($this->folderPath() === null) {
             $this->errors[] = 'Unsafe copy folder: ' . $this->folder;
 
             return null;
@@ -197,29 +394,39 @@ final class Thumbnailer
             return null;
         }
 
-        $targets = $this->targets($width);
-        $hash    = substr(md5($rel . '|' . filemtime($file) . '|' . $this->quality . '|' . self::VERSION), 0, 8);
-        $stem    = $this->stem($rel) . '-' . $hash;
-        $dir     = $folder . '/' . \dirname($stem);
-        $name    = basename($stem);
-        $missing = array_filter($targets, static fn (int $w): bool => !is_file("$dir/$name-$w.webp"));
+        $hash = substr(md5($rel . '|' . filemtime($file) . '|' . $this->quality . '|' . self::VERSION), 0, 8);
 
-        if ($missing !== []) {
-            if ($this->budget < 1 || !$this->make($file, $dir, $name, $missing, $width, $height)) {
-                return null;
-            }
+        return [
+            'file'    => $file,
+            'width'   => $width,
+            'height'  => $height,
+            'stem'    => $this->stem($rel) . '-' . $hash,
+            'targets' => $this->targets($width),
+        ];
+    }
 
-            $this->budget--;
-        }
+    /**
+     * The copy folder when it is safe to delete in: a valid name, and a real folder (not a symlink).
+     */
+    private function safeFolder(): ?string
+    {
+        $folder = $this->folderPath();
 
-        $url    = $base . '/' . $this->folder . '/' . implode('/', array_map('rawurlencode', explode('/', $stem)));
-        $srcset = [];
+        return $folder !== null && is_dir($folder) && !is_link($folder) ? $folder : null;
+    }
 
-        foreach ($targets as $w) {
-            $srcset[$w] = "$url-$w.webp";
-        }
-
-        return ['width' => $width, 'height' => $height, 'srcset' => $srcset];
+    /**
+     * Files and folders below $dir, deepest first, keyed by path. Symlinks are not followed.
+     *
+     * @return iterable<string, \SplFileInfo>
+     */
+    private function walk(string $dir): iterable
+    {
+        return new \RecursiveIteratorIterator(
+            new \RecursiveDirectoryIterator($dir, \FilesystemIterator::SKIP_DOTS),
+            \RecursiveIteratorIterator::CHILD_FIRST,
+            \RecursiveIteratorIterator::CATCH_GET_CHILD
+        );
     }
 
     /**

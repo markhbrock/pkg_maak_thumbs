@@ -28,6 +28,10 @@ Each article can switch this on or off with the new field "Enlarge on click".
 When an editor saves an article, the copies are made at once, so visitors never wait for them.
 You choose where the plugin works (menu items, page types, modules) in System - Maak Thumbs.
 
+The System tab shows which image library the server uses and how much disk space the copies take.
+After you install the plugin, click "Make copies now" once: all images get their copies, and the
+first visitors do not wait. "Remove unused copies" cleans up copies of deleted or replaced images.
+
 ### Technical changes
 #### Added
 - Package skeleton: `pkg_maak_thumbs` with `plg_system_maak_thumbs`.
@@ -57,5 +61,11 @@ You choose where the plugin works (menu items, page types, modules) in System - 
 - Full view: the full image of an article links to the original file when it is wider than the largest copy
   (setting "Article image click": off / link to original). Article field "Enlarge on click" (auto / yes / no)
   in Images and Links.
+- System tab: status (image library, number of sources and copies, disk use, copy folder writable) and the
+  buttons Make copies now (in slices of about 8 seconds, with progress), Remove unused copies and Clear all
+  copies, through `com_ajax` (admin, CSRF token, `core.manage` on `com_plugins`).
+- `Thumbnailer`: `sources()`, `makeAll()`, `prune()` (also removes copies of widths no longer used and old
+  `.tmp`/`.lock` files), `clear()` (refuses a symlinked folder), `stats()`.
+- Uninstall option: with "Delete copy folder", uninstalling the package removes the copy folder.
 - Sizes tab: a visible "How sizes works" note (px, vw, conditions, calc, with an example) and help text
   under the custom sizes field.

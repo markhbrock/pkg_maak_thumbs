@@ -96,7 +96,8 @@
                        label="PLG_SYSTEM_MAAK_THUMBS_EXCLUDE_CLASSES_LABEL" description="PLG_SYSTEM_MAAK_THUMBS_EXCLUDE_CLASSES_DESC"/>
             </fieldset>
 
-            <fieldset name="system" label="PLG_SYSTEM_MAAK_THUMBS_TAB_SYSTEM">
+            <fieldset name="system" label="PLG_SYSTEM_MAAK_THUMBS_TAB_SYSTEM" addfieldprefix="MaakIt\Plugin\System\MaakThumbs\Field">
+                <field name="status" type="MaakthumbsStatus" label="PLG_SYSTEM_MAAK_THUMBS_STATUS_LABEL"/>
                 <field name="folder" type="text" default="thumbs" pattern="^[A-Za-z0-9_\-]+$"
                        label="PLG_SYSTEM_MAAK_THUMBS_FOLDER_LABEL" description="PLG_SYSTEM_MAAK_THUMBS_FOLDER_DESC"/>
                 <field name="uninstall_delete" type="radio" layout="joomla.form.field.radio.switcher" default="0" filter="integer"

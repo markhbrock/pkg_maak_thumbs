@@ -189,6 +189,36 @@ foreach ($engines as $engine) {
     check(is_file("$root/thumbs/index.html"), '/thumbs/index.html exists');
     check(array_map('md5_file', array_combine(array_keys($checksums), array_keys($checksums))) === $checksums, 'files in /images unchanged (content)');
 
+    // Sources, batch, stats, prune, clear (on a fresh folder so earlier cases do not count).
+    $m = new Thumbnailer($root, ['engine' => $engine, 'folder' => 'copies']);
+    $all = $m->sources();
+    check(in_array('images/sub dir/a b.jpg', $all, true) && !in_array('images/logo.svg', $all, true) && $all === array_values(array_unique($all)), 'sources(): images incl. subfolders, no SVG');
+    check(!in_array('images/photo.jpg', $m->sources(['images/photo*']), true), 'sources(): exclude pattern');
+    $step = ['offset' => 0, 'done' => false]; $calls = 0;
+    while (!$step['done'] && $calls < 100) { $step = $m->makeAll($step['offset'], 0.0); $calls++; }
+    check($step['done'] && $calls === $step['total'] && $calls === count($all), "makeAll() with no time: one source per call, done after {$calls} calls");
+    $stats = $m->stats();
+    check($stats['sources'] === count($all) && $stats['copies'] > 0 && $stats['bytes'] > 0, "stats(): {$stats['sources']} sources, {$stats['copies']} copies, {$stats['bytes']} bytes");
+    check($m->prune() === 0, 'prune() keeps all current copies');
+    unlink("$root/images/new2.jpg");
+    $narrow = new Thumbnailer($root, ['engine' => $engine, 'folder' => 'copies', 'widths' => [400, 800]]);
+    $before = $narrow->stats()['copies'];
+    $pruned = $narrow->prune();
+    $r = $narrow->copies('images/photo.jpg');
+    check($pruned > 0 && glob("$root/copies/new2-*") === [], "prune(): copies of a deleted source removed ($pruned removed)");
+    check(glob("$root/copies/photo-*-1200.webp") === [] && $r !== null && is_file($root . str_replace('/thumbs/', '/copies/', $r['srcset'][800])), 'prune(): width no longer configured removed, current widths kept');
+    touch("$root/copies/old.lock", time() - 7200);
+    touch("$root/copies/new.lock");
+    $narrow->prune();
+    check(!is_file("$root/copies/old.lock") && is_file("$root/copies/new.lock"), 'prune(): old .lock removed, recent .lock kept');
+    $cleared = $m->clear();
+    check($cleared > 0 && $m->stats()['copies'] === 0 && is_file("$root/copies/index.html"), "clear(): all copies removed ($cleared), index.html kept");
+    $m->clear(true);
+    check(!is_dir("$root/copies"), 'clear(true): folder removed');
+    symlink("$root/images", "$root/linked");
+    check((new Thumbnailer($root, ['engine' => $engine, 'folder' => 'linked']))->clear(true) === 0 && is_file("$root/images/photo.jpg"), 'clear() refuses a symlinked copy folder');
+    unlink("$root/linked");
+
     // EXIF orientation 1–8: remember the corners of each result, compared across engines below.
     if (class_exists(Imagick::class)) {
         $o = new Thumbnailer($root, ['engine' => $engine, 'min_width' => 1, 'widths' => [100]]);

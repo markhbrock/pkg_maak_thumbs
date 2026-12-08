@@ -14,8 +14,10 @@ use Joomla\CMS\Document\HtmlDocument;
 use Joomla\CMS\Event\Content\ContentPrepareEvent;
 use Joomla\CMS\Event\Model\AfterSaveEvent;
 use Joomla\CMS\Event\Model\PrepareFormEvent;
+use Joomla\CMS\Event\Plugin\AjaxEvent;
 use Joomla\CMS\Language\Text;
 use Joomla\CMS\Plugin\CMSPlugin;
+use Joomla\CMS\Session\Session;
 use Joomla\CMS\Uri\Uri;
 use Joomla\Event\Event;
 use Joomla\Event\SubscriberInterface;
@@ -60,6 +62,7 @@ final class MaakThumbs extends CMSPlugin implements SubscriberInterface
             'onContentPrepare'     => 'prepareArticle',
             'onContentPrepareForm' => 'prepareForm',
             'onContentAfterSave'   => 'makeCopiesOnSave',
+            'onAjaxMaakthumbs'     => 'ajax',
         ];
     }
 
@@ -145,6 +148,29 @@ final class MaakThumbs extends CMSPlugin implements SubscriberInterface
         if ($thumbs->errors !== []) {
             $this->getApplication()->enqueueMessage(Text::sprintf('PLG_SYSTEM_MAAK_THUMBS_SAVE_ERRORS', implode('; ', array_unique($thumbs->errors))), 'warning');
         }
+    }
+
+    /**
+     * Buttons on the System tab (com_ajax, admin only). "generate" works in slices of about 8 seconds;
+     * the browser calls again with the returned offset. Uses the saved settings.
+     */
+    public function ajax(AjaxEvent $event): void
+    {
+        $app   = $this->getApplication();
+        $input = $app->getInput();
+
+        if (!$app->isClient('administrator') || !Session::checkToken() || !$app->getIdentity()->authorise('core.manage', 'com_plugins')) {
+            throw new \RuntimeException(Text::_('JERROR_ALERTNOAUTHOR'), 403);
+        }
+
+        $thumbs = $this->thumbnailer(PHP_INT_MAX);
+
+        $event->updateEventResult(match ($input->getCmd('action')) {
+            'generate' => $thumbs->makeAll($input->getInt('offset'), 8.0, $this->excludePaths()),
+            'prune'    => ['count' => $thumbs->prune()],
+            'clear'    => ['count' => $thumbs->clear()],
+            default    => throw new \InvalidArgumentException('Unknown action', 400),
+        });
     }
 
     /**
@@ -384,12 +410,20 @@ final class MaakThumbs extends CMSPlugin implements SubscriberInterface
         ]);
     }
 
+    /**
+     * @return string[]
+     */
+    private function excludePaths(): array
+    {
+        return array_values(array_filter(array_map('trim', preg_split('/\R/', (string) $this->params->get('exclude_paths', '')))));
+    }
+
     private function rewriter(): ImgRewriter
     {
         return $this->rewriter ??= new ImgRewriter(
             $this->thumbnailer(self::BUDGET),
             rtrim(Uri::root(true), '/'),
-            array_filter(array_map('trim', preg_split('/\R/', (string) $this->params->get('exclude_paths', '')))),
+            $this->excludePaths(),
             array_filter(array_map('trim', explode(',', (string) $this->params->get('exclude_classes', '')))),
         );
     }
