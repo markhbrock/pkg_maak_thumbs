@@ -401,7 +401,9 @@ final class MaakThumbs extends CMSPlugin implements SubscriberInterface
 
     private function thumbnailer(int $budget): Thumbnailer
     {
-        return Thumbnailer::fromParams(JPATH_ROOT, $this->params->toArray(), $budget);
+        $host = (string) (new Uri(Uri::root()))->toString(['host', 'port']);
+
+        return Thumbnailer::fromParams(JPATH_ROOT, ['host' => $host] + $this->params->toArray(), $budget);
     }
 
     /**

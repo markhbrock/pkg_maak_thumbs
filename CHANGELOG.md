@@ -12,6 +12,20 @@ Groups under Technical changes: `#### Added`, `#### Changed`, `#### Fixed`, `###
 
 ## [Unreleased]
 
+## [1.0.1] - 2026-12-08
+
+### Highlights
+
+Images that a module or template writes with the full site address (`https://www.example.com/images/...`)
+now also get small copies. Before, only addresses that start with `/images/` got them. Images on other
+websites are never changed.
+
+### Technical changes
+#### Fixed
+- `Thumbnailer::relativePath()` accepts a full or protocol-relative URL when its host (and port) is exactly the
+  site's own host from `Uri::root()`. Other hosts, longer host names and `user@host` forms stay untouched. The
+  console commands have no host and do not need one.
+
 ## [1.0.0] - 2026-12-08
 
 ### Highlights

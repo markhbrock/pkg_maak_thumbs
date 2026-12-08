@@ -142,6 +142,15 @@ foreach ($engines as $engine) {
     check($a !== null && str_contains($a['srcset'][400], '/thumbs/sub-dir/a-b-'), 'copy names are URL-safe');
     check($c !== null && str_starts_with($c['srcset'][400], '/site/thumbs/'), 'base path is kept in copy URLs');
 
+    // Full URLs: only the site's own host (e.g. modules that print Uri::root() . $image).
+    $h = new Thumbnailer($root, ['engine' => $engine, 'host' => 'example.test']);
+    check($h->copies('https://example.test/images/photo.jpg') !== null, 'own host, full URL → copies');
+    check($h->copies('//example.test/site/images/photo.jpg', '/site') !== null, 'own host, protocol-relative with base → copies');
+    check($h->copies('https://other.test/images/photo.jpg') === null, 'other host → original');
+    check($h->copies('https://example.test.evil.test/images/photo.jpg') === null, 'host that only starts with ours → original');
+    check($h->copies('https://example.test@evil.test/images/photo.jpg') === null, 'user@host trick → original');
+    check($t->copies('https://example.test/images/photo.jpg') === null, 'no host setting → full URL stays original');
+
     // PNG with transparency.
     $r = $t->copies('images/alpha.png');
     check($r !== null && is_file($root . $r['srcset'][400]), 'PNG → WebP copies');
