@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<changelogs>
+    <changelog>
+        <element>pkg_maak_thumbs</element>
+        <type>package</type>
+        <version>1.0.0</version>
+        <note>
+            <item><![CDATA[Overview pages now load small, sharp WebP copies of your images instead of the large originals. Editors upload images as before. The site makes the copies itself, and the original files never change. A news overview loads a fraction of the data it loaded before.]]></item>
+            <item><![CDATA[The copies follow your layout. Blog and featured pages use the number of columns of their menu item, so each screen gets a copy of the right width. An image in the article text with a width set by the editor gets a copy of that width.]]></item>
+            <item><![CDATA[Infographics stay readable: a click on a large article image opens the original file at full size. Each article can switch this on or off with the new field "Enlarge on click".]]></item>
+            <item><![CDATA[When an editor saves an article, the copies are made at once, so visitors never wait for them. You choose where the plugin works (menu items, page types, modules) in System - Maak Thumbs.]]></item>
+            <item><![CDATA[The System tab shows which image library the server uses and how much disk space the copies take. After you install the plugin, click "Make copies now" once: all images get their copies, and the first visitors do not wait. "Remove unused copies" cleans up copies of deleted or replaced images. The same actions also run from the command line (<code>php cli/joomla.php maakthumbs:generate</code>, <code>:prune</code>, <code>:status</code>), for example in a weekly cron job.]]></item>
+        </note>
+        <addition>
+            <item><![CDATA[Package skeleton: <code>pkg_maak_thumbs</code> with <code>plg_system_maak_thumbs</code>.]]></item>
+            <item><![CDATA[Settings tabs: General, Scope, Sizes, Full view, Exclusions, System (en-GB, nl-NL).]]></item>
+            <item><![CDATA[Install script: checks Joomla 5.0+ and PHP 8.1+, enables the plugin on first install.]]></item>
+            <item><![CDATA[<code>build.sh</code>: builds the package zip and checks the language files.]]></item>
+            <item><![CDATA[Copy engine (<code>Thumbnailer</code>): WebP copies at the configured widths with Imagick (Lanczos) or GD. EXIF orientation, metadata stripped, no upscaling, a copy at the source's own width when it is narrower than the largest width. Cache key from path, file time and quality. Lock and atomic write per source. Guards: path must stay inside <code>/images</code>, megapixel limit, GD memory check, unsafe copy folder names refused.]]></item>
+            <item><![CDATA[<code>tests/thumbnailer-test.php</code>: self-check for the copy engine.]]></item>
+            <item><![CDATA[HTML rewrite (<code>ImgRewriter</code>): adds <code>srcset</code>, <code>sizes</code>, <code>width</code>/<code>height</code>, <code>loading</code>, <code>decoding</code> to local <code>&lt;img&gt;</code> tags. Keeps an existing <code>sizes</code>. Skips tags with <code>srcset</code>, <code>data-original</code>, class <code>no-thumb</code> or an excluded class or path. The first image in the main content gets <code>fetchpriority="high"</code> and no lazy loading.]]></item>
+            <item><![CDATA[Scope: component output (after dispatch) and module output are rewritten separately. Menu assignment, view toggles, module images, images in article text, third-party components. Feeds are never touched.]]></item>
+            <item><![CDATA[Sizes: blog and featured pages use the menu item's "# Columns" (or the inherited value); leading articles are full width. New settings "Columns from" and "Maximum content width". Rules per menu item for exceptions; the preset names show their sizes value. Empty default sizes = full width.]]></item>
+            <item><![CDATA[At most 5 new sources are converted per request.]]></item>
+            <item><![CDATA[<code>tests/rewriter-test.php</code>: self-check for the HTML rewrite.]]></item>
+            <item><![CDATA[Images in article text with a width set by the editor (attribute or style in px) get <code>sizes="(max-width: Wpx) 100vw, Wpx"</code>.]]></item>
+            <item><![CDATA[On save (<code>onContentAfterSave</code>, admin and frontend editing): copies of the intro and full image are made at once, without the per-request limit. A problem shows a warning; the save always succeeds.]]></item>
+            <item><![CDATA[<code>build.sh</code> also checks language keys used in PHP.]]></item>
+            <item><![CDATA[Full view: the full image of an article links to the original file when it is wider than the largest copy (setting "Article image click": off / link to original). Article field "Enlarge on click" (auto / yes / no) in Images and Links.]]></item>
+            <item><![CDATA[System tab: status (image library, number of sources and copies, disk use, copy folder writable) and the buttons Make copies now (in slices of about 8 seconds, with progress), Remove unused copies and Clear all copies, through <code>com_ajax</code> (admin, CSRF token, <code>core.manage</code> on <code>com_plugins</code>).]]></item>
+            <item><![CDATA[<code>Thumbnailer</code>: <code>sources()</code>, <code>makeAll()</code>, <code>prune()</code> (also removes copies of widths no longer used and old <code>.tmp</code>/<code>.lock</code> files), <code>clear()</code> (refuses a symlinked folder), <code>stats()</code>.]]></item>
+            <item><![CDATA[<code>plg_console_maak_thumbs</code>: <code>maakthumbs:generate</code>, <code>maakthumbs:prune</code>, <code>maakthumbs:status</code>. They use the saved settings of the system plugin, also when it is disabled. Exit code 1 without WebP support or with an unsafe copy folder. System tab: a note with the commands.]]></item>
+            <item><![CDATA[<code>Thumbnailer::fromParams()</code>, <code>patterns()</code>, <code>library()</code>: shared by both plugins and the status field.]]></item>
+            <item><![CDATA[Install: both plugins are enabled on first install. (An update does not enable a plugin that an admin disabled.)]]></item>
+            <item><![CDATA[Uninstall option: with "Delete copy folder", uninstalling the package removes the copy folder.]]></item>
+            <item><![CDATA[Sizes tab: a visible "How sizes works" note (px, vw, conditions, calc, with an example) and help text under the custom sizes field.]]></item>
+        </addition>
+    </changelog>
+</changelogs>

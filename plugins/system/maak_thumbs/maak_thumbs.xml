@@ -1,0 +1,113 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<extension type="plugin" group="system" method="upgrade">
+    <name>plg_system_maak_thumbs</name>
+    <author>Maak IT</author>
+    <creationDate>2026-12</creationDate>
+    <copyright>(C) 2026 Maak IT</copyright>
+    <license>GNU General Public License version 2 or later</license>
+    <version>1.0.0</version>
+    <description>PLG_SYSTEM_MAAK_THUMBS_XML_DESCRIPTION</description>
+    <namespace path="src">MaakIt\Plugin\System\MaakThumbs</namespace>
+    <files>
+        <folder plugin="maak_thumbs">services</folder>
+        <folder>src</folder>
+        <folder>language</folder>
+    </files>
+    <config>
+        <fields name="params">
+            <fieldset name="basic" label="PLG_SYSTEM_MAAK_THUMBS_TAB_GENERAL">
+                <field name="quality" type="number" default="85" min="50" max="100" step="1" filter="integer"
+                       label="PLG_SYSTEM_MAAK_THUMBS_QUALITY_LABEL" description="PLG_SYSTEM_MAAK_THUMBS_QUALITY_DESC"/>
+                <field name="widths" type="text" default="400,800,1200" pattern="^\s*\d+(\s*,\s*\d+)*\s*$"
+                       label="PLG_SYSTEM_MAAK_THUMBS_WIDTHS_LABEL" description="PLG_SYSTEM_MAAK_THUMBS_WIDTHS_DESC"/>
+                <field name="min_width" type="number" default="600" min="1" filter="integer"
+                       label="PLG_SYSTEM_MAAK_THUMBS_MIN_WIDTH_LABEL" description="PLG_SYSTEM_MAAK_THUMBS_MIN_WIDTH_DESC"/>
+                <field name="on_save" type="radio" layout="joomla.form.field.radio.switcher" default="1" filter="integer"
+                       label="PLG_SYSTEM_MAAK_THUMBS_ON_SAVE_LABEL" description="PLG_SYSTEM_MAAK_THUMBS_ON_SAVE_DESC">
+                    <option value="0">JNO</option>
+                    <option value="1">JYES</option>
+                </field>
+            </fieldset>
+
+            <fieldset name="scope" label="PLG_SYSTEM_MAAK_THUMBS_TAB_SCOPE">
+                <field name="assignment" type="list" default="0" filter="integer"
+                       label="PLG_SYSTEM_MAAK_THUMBS_ASSIGNMENT_LABEL" description="PLG_SYSTEM_MAAK_THUMBS_ASSIGNMENT_DESC">
+                    <option value="0">PLG_SYSTEM_MAAK_THUMBS_ASSIGNMENT_ALL</option>
+                    <option value="1">PLG_SYSTEM_MAAK_THUMBS_ASSIGNMENT_ONLY</option>
+                    <option value="-1">PLG_SYSTEM_MAAK_THUMBS_ASSIGNMENT_EXCEPT</option>
+                </field>
+                <field name="menuitems" type="menuitem" multiple="true" layout="joomla.form.field.groupedlist-fancy-select"
+                       showon="assignment!:0" label="PLG_SYSTEM_MAAK_THUMBS_MENUITEMS_LABEL"/>
+                <field name="views" type="checkboxes" label="PLG_SYSTEM_MAAK_THUMBS_VIEWS_LABEL">
+                    <option value="blog" checked="true">PLG_SYSTEM_MAAK_THUMBS_VIEW_BLOG</option>
+                    <option value="featured" checked="true">PLG_SYSTEM_MAAK_THUMBS_VIEW_FEATURED</option>
+                    <option value="category" checked="true">PLG_SYSTEM_MAAK_THUMBS_VIEW_CATEGORY</option>
+                    <option value="article" checked="true">PLG_SYSTEM_MAAK_THUMBS_VIEW_ARTICLE</option>
+                </field>
+                <field name="output" type="checkboxes" label="PLG_SYSTEM_MAAK_THUMBS_OUTPUT_LABEL">
+                    <option value="modules" checked="true">PLG_SYSTEM_MAAK_THUMBS_OUTPUT_MODULES</option>
+                    <option value="inline" checked="true">PLG_SYSTEM_MAAK_THUMBS_OUTPUT_INLINE</option>
+                    <option value="components">PLG_SYSTEM_MAAK_THUMBS_OUTPUT_COMPONENTS</option>
+                </field>
+                <field name="feeds_note" type="note" class="alert alert-info"
+                       label="PLG_SYSTEM_MAAK_THUMBS_FEEDS_LABEL" description="PLG_SYSTEM_MAAK_THUMBS_FEEDS_DESC"/>
+            </fieldset>
+
+            <fieldset name="sizes" label="PLG_SYSTEM_MAAK_THUMBS_TAB_SIZES">
+                <field name="sizes_help" type="note" class="alert alert-info"
+                       label="PLG_SYSTEM_MAAK_THUMBS_SIZES_HELP_LABEL" description="PLG_SYSTEM_MAAK_THUMBS_SIZES_HELP_DESC"/>
+                <field name="columns_from" type="number" default="992" min="1" filter="integer"
+                       label="PLG_SYSTEM_MAAK_THUMBS_COLUMNS_FROM_LABEL" description="PLG_SYSTEM_MAAK_THUMBS_COLUMNS_FROM_DESC"/>
+                <field name="max_width" type="number" default="0" min="0" filter="integer"
+                       label="PLG_SYSTEM_MAAK_THUMBS_MAX_WIDTH_LABEL" description="PLG_SYSTEM_MAAK_THUMBS_MAX_WIDTH_DESC"/>
+                <field name="sizes_default" type="text" default=""
+                       label="PLG_SYSTEM_MAAK_THUMBS_SIZES_DEFAULT_LABEL" description="PLG_SYSTEM_MAAK_THUMBS_SIZES_DEFAULT_DESC"/>
+                <field name="sizes_rules" type="subform" multiple="true" layout="joomla.form.field.subform.repeatable-table"
+                       label="PLG_SYSTEM_MAAK_THUMBS_SIZES_RULES_LABEL" description="PLG_SYSTEM_MAAK_THUMBS_SIZES_RULES_DESC">
+                    <form>
+                        <field name="menuitem" type="menuitem" label="PLG_SYSTEM_MAAK_THUMBS_RULE_MENUITEM"/>
+                        <!-- ponytail: presets map to sizes strings in PHP (step 3); no JS needed -->
+                        <field name="layout" type="list" default="col3" label="PLG_SYSTEM_MAAK_THUMBS_RULE_LAYOUT">
+                            <option value="full">PLG_SYSTEM_MAAK_THUMBS_PRESET_FULL</option>
+                            <option value="col2">PLG_SYSTEM_MAAK_THUMBS_PRESET_COL2</option>
+                            <option value="col3">PLG_SYSTEM_MAAK_THUMBS_PRESET_COL3</option>
+                            <option value="col4">PLG_SYSTEM_MAAK_THUMBS_PRESET_COL4</option>
+                            <option value="custom">PLG_SYSTEM_MAAK_THUMBS_PRESET_CUSTOM</option>
+                        </field>
+                        <field name="sizes" type="text" showon="layout:custom" label="PLG_SYSTEM_MAAK_THUMBS_RULE_SIZES"
+                               description="PLG_SYSTEM_MAAK_THUMBS_RULE_SIZES_DESC" hint="(min-width: 992px) 50vw, 100vw"/>
+                    </form>
+                </field>
+            </fieldset>
+
+            <fieldset name="fullview" label="PLG_SYSTEM_MAAK_THUMBS_TAB_FULLVIEW">
+                <field name="full_view" type="list" default="link" label="PLG_SYSTEM_MAAK_THUMBS_FULL_VIEW_LABEL"
+                       description="PLG_SYSTEM_MAAK_THUMBS_FULL_VIEW_DESC">
+                    <option value="off">PLG_SYSTEM_MAAK_THUMBS_FULL_VIEW_OFF</option>
+                    <option value="link">PLG_SYSTEM_MAAK_THUMBS_FULL_VIEW_LINK</option>
+                </field>
+            </fieldset>
+
+            <fieldset name="exclusions" label="PLG_SYSTEM_MAAK_THUMBS_TAB_EXCLUSIONS">
+                <field name="exclude_paths" type="textarea" rows="5" filter="raw"
+                       label="PLG_SYSTEM_MAAK_THUMBS_EXCLUDE_PATHS_LABEL" description="PLG_SYSTEM_MAAK_THUMBS_EXCLUDE_PATHS_DESC"
+                       hint="images/logos/*"/>
+                <field name="exclude_classes" type="text"
+                       label="PLG_SYSTEM_MAAK_THUMBS_EXCLUDE_CLASSES_LABEL" description="PLG_SYSTEM_MAAK_THUMBS_EXCLUDE_CLASSES_DESC"/>
+            </fieldset>
+
+            <fieldset name="system" label="PLG_SYSTEM_MAAK_THUMBS_TAB_SYSTEM" addfieldprefix="MaakIt\Plugin\System\MaakThumbs\Field">
+                <field name="status" type="MaakthumbsStatus" label="PLG_SYSTEM_MAAK_THUMBS_STATUS_LABEL"/>
+                <field name="folder" type="text" default="thumbs" pattern="^[A-Za-z0-9_\-]+$"
+                       label="PLG_SYSTEM_MAAK_THUMBS_FOLDER_LABEL" description="PLG_SYSTEM_MAAK_THUMBS_FOLDER_DESC"/>
+                <field name="cron_note" type="note" class="alert alert-light"
+                       label="PLG_SYSTEM_MAAK_THUMBS_CRON_LABEL" description="PLG_SYSTEM_MAAK_THUMBS_CRON_DESC"/>
+                <field name="uninstall_delete" type="radio" layout="joomla.form.field.radio.switcher" default="0" filter="integer"
+                       label="PLG_SYSTEM_MAAK_THUMBS_UNINSTALL_LABEL" description="PLG_SYSTEM_MAAK_THUMBS_UNINSTALL_DESC">
+                    <option value="0">PLG_SYSTEM_MAAK_THUMBS_UNINSTALL_KEEP</option>
+                    <option value="1">PLG_SYSTEM_MAAK_THUMBS_UNINSTALL_DELETE</option>
+                </field>
+            </fieldset>
+        </fields>
+    </config>
+</extension>
