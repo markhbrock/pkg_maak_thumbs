@@ -56,6 +56,9 @@ final class Thumbnailer
     /** Sources this instance may still convert. Existing copies do not count. */
     private int $budget;
 
+    /** The site's own host[:port]; full URLs on other hosts are never touched. */
+    private string $host;
+
     /**
      * @param string $root     Site root (JPATH_ROOT).
      * @param array  $settings widths (int[]|string), quality, min_width, folder,
@@ -76,6 +79,7 @@ final class Thumbnailer
         $this->minWidth = max(1, (int) ($settings['min_width'] ?? 600));
         $this->folder   = (string) ($settings['folder'] ?? 'thumbs');
         $this->budget   = (int) ($settings['budget'] ?? PHP_INT_MAX);
+        $this->host     = strtolower((string) ($settings['host'] ?? ''));
 
         $engine = $settings['engine'] ?? 'auto';
 
@@ -100,6 +104,7 @@ final class Thumbnailer
             'min_width' => (int) ($params['min_width'] ?? 600),
             'folder'    => (string) ($params['folder'] ?? 'thumbs'),
             'budget'    => $budget,
+            'host'      => (string) ($params['host'] ?? ''),
         ]);
     }
 
@@ -167,6 +172,15 @@ final class Thumbnailer
     {
         $path = preg_replace('/[#?].*$/s', '', trim($src));
         $path = rawurldecode((string) $path);
+
+        // A full URL counts only on the site's own host (host[:port], exact match).
+        if (preg_match('~^(?:https?:)?//([^/]*)(.*)$~is', $path, $m)) {
+            if ($this->host === '' || strcasecmp($m[1], $this->host) !== 0) {
+                return null;
+            }
+
+            $path = $m[2];
+        }
 
         if ($base !== '' && str_starts_with($path, $base . '/')) {
             $path = substr($path, \strlen($base));

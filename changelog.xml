@@ -3,6 +3,17 @@
     <changelog>
         <element>pkg_maak_thumbs</element>
         <type>package</type>
+        <version>1.0.1</version>
+        <note>
+            <item><![CDATA[Images that a module or template writes with the full site address (<code>https://www.example.com/images/...</code>) now also get small copies. Before, only addresses that start with <code>/images/</code> got them. Images on other websites are never changed.]]></item>
+        </note>
+        <fix>
+            <item><![CDATA[<code>Thumbnailer::relativePath()</code> accepts a full or protocol-relative URL when its host (and port) is exactly the site's own host from <code>Uri::root()</code>. Other hosts, longer host names and <code>user@host</code> forms stay untouched. The console commands have no host and do not need one.]]></item>
+        </fix>
+    </changelog>
+    <changelog>
+        <element>pkg_maak_thumbs</element>
+        <type>package</type>
         <version>1.0.0</version>
         <note>
             <item><![CDATA[Overview pages now load small, sharp WebP copies of your images instead of the large originals. Editors upload images as before. The site makes the copies itself, and the original files never change. A news overview loads a fraction of the data it loaded before.]]></item>
