@@ -54,6 +54,8 @@
             </fieldset>
 
             <fieldset name="sizes" label="PLG_SYSTEM_MAAK_THUMBS_TAB_SIZES">
+                <field name="sizes_help" type="note" class="alert alert-info"
+                       label="PLG_SYSTEM_MAAK_THUMBS_SIZES_HELP_LABEL" description="PLG_SYSTEM_MAAK_THUMBS_SIZES_HELP_DESC"/>
                 <field name="columns_from" type="number" default="992" min="1" filter="integer"
                        label="PLG_SYSTEM_MAAK_THUMBS_COLUMNS_FROM_LABEL" description="PLG_SYSTEM_MAAK_THUMBS_COLUMNS_FROM_DESC"/>
                 <field name="max_width" type="number" default="0" min="0" filter="integer"
@@ -72,7 +74,8 @@
                             <option value="col4">PLG_SYSTEM_MAAK_THUMBS_PRESET_COL4</option>
                             <option value="custom">PLG_SYSTEM_MAAK_THUMBS_PRESET_CUSTOM</option>
                         </field>
-                        <field name="sizes" type="text" showon="layout:custom" label="PLG_SYSTEM_MAAK_THUMBS_RULE_SIZES"/>
+                        <field name="sizes" type="text" showon="layout:custom" label="PLG_SYSTEM_MAAK_THUMBS_RULE_SIZES"
+                               description="PLG_SYSTEM_MAAK_THUMBS_RULE_SIZES_DESC" hint="(min-width: 992px) 50vw, 100vw"/>
                     </form>
                 </field>
             </fieldset>

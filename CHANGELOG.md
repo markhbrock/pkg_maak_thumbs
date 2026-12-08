@@ -57,3 +57,5 @@ You choose where the plugin works (menu items, page types, modules) in System - 
 - Full view: the full image of an article links to the original file when it is wider than the largest copy
   (setting "Article image click": off / link to original). Article field "Enlarge on click" (auto / yes / no)
   in Images and Links.
+- Sizes tab: a visible "How sizes works" note (px, vw, conditions, calc, with an example) and help text
+  under the custom sizes field.
