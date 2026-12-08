@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<extension type="package" method="upgrade">
+    <name>pkg_maak_thumbs</name>
+    <packagename>maak_thumbs</packagename>
+    <author>Maak IT</author>
+    <creationDate>2026-12</creationDate>
+    <copyright>(C) 2026 Maak IT</copyright>
+    <license>GNU General Public License version 2 or later</license>
+    <version>0.1.0</version>
+    <description>PKG_MAAK_THUMBS_XML_DESCRIPTION</description>
+    <scriptfile>script.php</scriptfile>
+    <blockChildUninstall>true</blockChildUninstall>
+    <files folder="packages">
+        <file type="plugin" id="maak_thumbs" group="system">plg_system_maak_thumbs.zip</file>
+    </files>
+    <languages folder="language">
+        <language tag="en-GB">en-GB/pkg_maak_thumbs.sys.ini</language>
+        <language tag="nl-NL">nl-NL/pkg_maak_thumbs.sys.ini</language>
+    </languages>
+</extension>
