@@ -12,6 +12,8 @@ Groups under Technical changes: `#### Added`, `#### Changed`, `#### Fixed`, `###
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-12-08
+
 ### Highlights
 
 Overview pages now load small, sharp WebP copies of your images instead of the large originals.

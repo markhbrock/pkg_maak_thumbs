@@ -36,6 +36,20 @@ php tests/rewriter-test.php
 
 The test makes its own images in a temp folder. It runs every case with each available engine and compares GD with Imagick for all 8 EXIF orientations.
 
+## Release
+
+1. Set the same `<version>` in `pkg_maak_thumbs.xml` and in both plugin manifests.
+2. In `CHANGELOG.md`, add `## [x.y.z] - YYYY-MM-DD` under `## [Unreleased]` and move the entries to it.
+3. Run `./build.sh`. For a version with a CHANGELOG section, it also writes `changelog.xml` and `updates.xml` (with the SHA-512 of the zip).
+4. Commit, merge to `main`, then publish the zip that this build made:
+   ```bash
+   sed -n '/^## \[x.y.z\]/,/^### Technical/p' CHANGELOG.md | sed '1d;$d' > /tmp/notes.md
+   gh release create vx.y.z dist/pkg_maak_thumbs-x.y.z.zip --target main --title "Maak Thumbs x.y.z" --notes-file /tmp/notes.md
+   ```
+   Do not run `./build.sh` again between steps 3 and 4: a new zip has a new SHA-512.
+
+Sites find the update through `updates.xml` on `main`. Joomla shows the Highlights under System → Update → Extensions → Changelog.
+
 ## License
 
 GNU General Public License version 2 or later. See `LICENSE`.

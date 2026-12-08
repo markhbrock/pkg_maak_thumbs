@@ -6,9 +6,13 @@
     <creationDate>2026-12</creationDate>
     <copyright>(C) 2026 Maak IT</copyright>
     <license>GNU General Public License version 2 or later</license>
-    <version>0.1.0</version>
+    <version>1.0.0</version>
     <description>PKG_MAAK_THUMBS_XML_DESCRIPTION</description>
     <scriptfile>script.php</scriptfile>
+    <changelogurl>https://raw.githubusercontent.com/markhbrock/pkg_maak_thumbs/main/changelog.xml</changelogurl>
+    <updateservers>
+        <server type="extension" priority="1" name="Maak Thumbs">https://raw.githubusercontent.com/markhbrock/pkg_maak_thumbs/main/updates.xml</server>
+    </updateservers>
     <blockChildUninstall>true</blockChildUninstall>
     <files folder="packages">
         <file type="plugin" id="maak_thumbs" group="system">plg_system_maak_thumbs.zip</file>

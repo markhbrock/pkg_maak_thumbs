@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<updates>
+    <update>
+        <name>Maak Thumbs</name>
+        <description>Responsive WebP copies of site images</description>
+        <element>pkg_maak_thumbs</element>
+        <type>package</type>
+        <version>1.0.0</version>
+        <client>site</client>
+        <infourl title="Maak Thumbs 1.0.0">https://github.com/markhbrock/pkg_maak_thumbs/releases/tag/v1.0.0</infourl>
+        <downloads>
+            <downloadurl type="full" format="zip">https://github.com/markhbrock/pkg_maak_thumbs/releases/download/v1.0.0/pkg_maak_thumbs-1.0.0.zip</downloadurl>
+        </downloads>
+        <sha512>ff3370db87157a1be0f0bb1b61f92ea8f6b07a36cda55889e612a24bfa334a624336f00f1f33049aefbbca92e6179e1b3b25b567e2091181f8786f9de6755590</sha512>
+        <changelogurl>https://raw.githubusercontent.com/markhbrock/pkg_maak_thumbs/main/changelog.xml</changelogurl>
+        <targetplatform name="joomla" version="(5|6)\..*"/>
+        <php_minimum>8.1</php_minimum>
+    </update>
+</updates>
